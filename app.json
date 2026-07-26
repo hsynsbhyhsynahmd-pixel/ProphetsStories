@@ -1,71 +1,56 @@
 {
   "expo": {
     "name": "يقين الإيمان",
-    "slug": "yaqeen-al-eman",
+    "slug": "YaqeenAlIman",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/app-logo.png",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "scheme": "yaqeenaleman",
-    "jsEngine": "hermes",
     "splash": {
-      "image": "./assets/app-logo.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#020617"
+      "image": "./assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#0f172a"
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.yaqeen.aleman",
-      "infoPlist": {
-        "UIBackgroundModes": [
-          "audio",
-          "fetch"
-        ]
-      }
+      "bundleIdentifier": "com.hussein.yaqeen"
     },
     "android": {
-      "package": "com.yaqeen.aleman",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/app-logo.png",
-        "backgroundColor": "#020617"
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0f172a"
       },
+      "package": "com.hussein.yaqeen",
+      "versionCode": 1,
       "permissions": [
-        "android.permission.INTERNET",
-        "android.permission.WAKE_LOCK",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.SCHEDULE_EXACT_ALARM",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "WAKE_LOCK",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "ACCESS_NOTIFICATION_POLICY",
+        "SCHEDULE_EXACT_ALARM"
       ]
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
     },
     "plugins": [
       "expo-router",
       [
-        "expo-av",
-        {
-          "microphonePermission": "التطبيق يحتاج الصلاحية لتشغيل الصوتيات."
-        }
-      ],
-      [
         "expo-notifications",
         {
-          "icon": "./assets/app-logo.png",
-          "color": "#10b981",
-          "sounds": [
-            "./assets/audio/adhan.wav"
-          ]
+          "icon": "./assets/icon.png",
+          "color": "#11998e"
         }
       ]
     ],
+    "scheme": "yaqeen",
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "65d43b38-77c4-4ab5-9f0c-aa53da2458f1"
+        "projectId": "72f53cb8-7b70-464e-a188-7ed5dfc2291e"
       }
     }
   }

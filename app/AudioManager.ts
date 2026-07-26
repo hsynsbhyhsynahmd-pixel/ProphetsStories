@@ -1,77 +1,89 @@
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
+import { Audio } from 'expo-av';
+import { NotificationManager } from './notificationManager';
 
-class AudioManager {
-  private static instance: AudioManager;
-  private sound: Audio.Sound | null = null;
-  private currentSource: any = null;
+export class AudioManager {
+  static globalSound: Audio.Sound | null = null;
+  static currentUrl: string | null = null;
+  static isProcessing: boolean = false; // 🔒 القفل الحديد لمنع الدوس المزدوج
+  static currentSurahName: string = '';
+  static currentSheikhName: string = '';
 
-  private constructor() {}
-
-  static getInstance() {
-    if (!AudioManager.instance) {
-      AudioManager.instance = new AudioManager();
+  static async stopAll() {
+    if (this.globalSound) {
+      try {
+        await this.globalSound.stopAsync();
+        await this.globalSound.unloadAsync();
+      } catch (e) {
+        console.log("خطأ أثناء الإيقاف:", e);
+      }
+      this.globalSound = null;
+      this.currentUrl = null;
+      // إزالة إشعار المشغل
+      await NotificationManager.dismissQuranPlayerNotification();
     }
-    return AudioManager.instance;
   }
 
-  async play(source: any, onStatusUpdate: (status: any) => void) {
-    if (this.sound) {
-      try {
-        await this.sound.stopAsync();
-        await this.sound.unloadAsync();
-      } catch (e) {
-        console.log("Cleanup error");
-      }
-      this.sound = null;
-    }
-
-    try {
-      // 🚦 تفعيل وضع الصوت للعمل في الخلفية (Background Audio)
-      await Audio.setAudioModeAsync({
-        staysActiveInBackground: true,
-        playsInSilentModeIOS: true,
-        shouldDuckAndroid: true,
-        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-        playThroughEarpieceAndroid: false,
-      });
-
-      const audioSource = typeof source === 'string' ? { uri: source } : source;
-
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        audioSource,
-        { shouldPlay: true },
-        onStatusUpdate
-      );
-
-      this.sound = newSound;
-      this.currentSource = source;
-      return newSound;
-    } catch (error) {
-      console.log("Audio Error:", error);
+  // الدالة دي هتشغل كل حاجة في التطبيق (قرآن، رقية، خطب)
+  static async play(url: string, onPlaybackStatusUpdate?: (status: any) => void, surahName?: string, sheikhName?: string) {
+    // 🚦 لو دوست مرتين بسرعة، العسكري هيطرد الدوسة التانية فوراً!
+    if (this.isProcessing) {
+      console.log("تم منع التداخل.. جاري تحميل ملف آخر بالفعل!");
       return null;
     }
-  }
 
-  async pause() {
-    if (this.sound) await this.sound.pauseAsync();
-  }
+    this.isProcessing = true; // قفلنا الباب
 
-  async resume() {
-    if (this.sound) await this.sound.playAsync();
-  }
+    try {
+      await this.stopAll(); // نقتل أي صوت قديم في التطبيق كله
 
-  async stop() {
-    if (this.sound) {
-      await this.sound.stopAsync();
-      await this.sound.unloadAsync();
-      this.sound = null;
-      this.currentSource = null;
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: url },
+        { shouldPlay: true, progressUpdateIntervalMillis: 500 },
+        onPlaybackStatusUpdate
+      );
+
+      this.globalSound = sound;
+      this.currentUrl = url;
+      
+      // إذا كان هناك اسم سورة، نعرض إشعار المشغل
+      if (surahName && sheikhName) {
+        this.currentSurahName = surahName;
+        this.currentSheikhName = sheikhName;
+        await NotificationManager.showQuranPlayerNotification(surahName, sheikhName);
+      }
+      
+      return sound;
+    } catch (error) {
+      console.log("Audio Create Error:", error);
+      throw error;
+    } finally {
+      this.isProcessing = false; // نفتح الباب تاني بعد ما الصوت يشتغل
     }
   }
 
-  getSound() { return this.sound; }
-  getCurrentSource() { return this.currentSource; }
-}
+  static async pause() {
+    if (this.globalSound) {
+      await this.globalSound.pauseAsync();
+      if (this.currentSurahName) {
+        await NotificationManager.updateQuranPlayerNotification(this.currentSurahName, false);
+      }
+    }
+  }
 
-export default AudioManager.getInstance();
+  static async resume() {
+    if (this.globalSound) {
+      await this.globalSound.playAsync();
+      if (this.currentSurahName) {
+        await NotificationManager.updateQuranPlayerNotification(this.currentSurahName, true);
+      }
+    }
+  }
+
+  static getSound() {
+    return this.globalSound;
+  }
+
+  static getCurrentSource() {
+    return this.currentUrl;
+  }
+}

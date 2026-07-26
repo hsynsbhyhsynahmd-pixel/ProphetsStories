@@ -1,16 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, StatusBar, ActivityIndicator, Modal, FlatList, Dimensions, TextInput, ToastAndroid, Platform } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Audio } from 'expo-av';
-import AsyncStorage from '@react-native-async-storage/async-storage'; 
-import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Dimensions, FlatList, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-// استيراد عسكري المرور 👮‍♂️
-import AudioManager from '../AudioManager'; 
+// ✅ استدعاء عسكري المرور بالطريقة الصحيحة
+import { AudioManager } from '../audioManager';
 
 const { height } = Dimensions.get('window');
 
@@ -46,6 +45,7 @@ export default function SurahScreen() {
   const [showReciterModal, setShowReciterModal] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
+  const [favoriteSheikh, setFavoriteSheikh] = useState<string | null>(null);
 
   // فحص هل هذه السورة هي التي تعمل الآن؟
   const paddedId = String(id).padStart(3, '0');
@@ -63,7 +63,7 @@ export default function SurahScreen() {
 
   const initSurah = async () => {
     setLoading(true);
-    await Promise.all([loadSurah(), loadReciters(), loadTafsir(), checkBookmark()]);
+    await Promise.all([loadSurah(), loadReciters(), loadTafsir(), checkBookmark(), loadFavoriteSheikh()]);
     
     const currentSound = AudioManager.getSound();
     if (currentSound) {
@@ -71,6 +71,28 @@ export default function SurahScreen() {
       if (status.isLoaded) setIsPlaying(status.isPlaying);
     }
     setSelectedSheikh(globalCurrentSheikh);
+  };
+
+  const loadFavoriteSheikh = async () => {
+    try {
+      const saved = await AsyncStorage.getItem('favorite_sheikh');
+      if (saved) setFavoriteSheikh(saved);
+    } catch (e) { console.log('خطأ في تحميل الشيخ المفضل:', e); }
+  };
+
+  const toggleFavorite = async (sheikhId: string) => {
+    try {
+      if (favoriteSheikh === sheikhId) {
+        await AsyncStorage.removeItem('favorite_sheikh');
+        setFavoriteSheikh(null);
+        notify("تمت إزالة الشيخ من المفضلة");
+      } else {
+        await AsyncStorage.setItem('favorite_sheikh', sheikhId);
+        setFavoriteSheikh(sheikhId);
+        notify("تم إضافة الشيخ للمفضلة ⭐");
+      }
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch (e) { notify("خطأ في العملية"); }
   };
 
   const loadSurah = async () => {
@@ -160,13 +182,27 @@ export default function SurahScreen() {
   const playAudio = async (sheikh: any) => {
     try {
       setIsBuffering(true);
-      const audioUrl = `${sheikh.server.replace('http://', 'https://')}${paddedId}.mp3`;
-      await AudioManager.play(audioUrl, onPlaybackStatusUpdate);
+      const rawUrl = `${sheikh.server.replace('http://', 'https://')}${paddedId}.mp3`;
+      const audioUrl = encodeURI(rawUrl.trim()); 
+      await AudioManager.play(audioUrl, onPlaybackStatusUpdate, surahData?.name, sheikh.name);
       setIsPlaying(true);
     } catch (e: any) { 
+        console.log("Play Error:", e);
         notify("الملف غير متوفر حالياً.");
         setIsPlaying(false); 
     } finally { setIsBuffering(false); }
+  };
+
+  // ✅ دالة المعاينة للاستماع للشيخ قبل الاختيار
+  const previewAudio = async (sheikh: any) => {
+    try {
+      notify("جاري تشغيل المعاينة...");
+      const rawUrl = `${sheikh.server.replace('http://', 'https://')}${paddedId}.mp3`;
+      const audioUrl = encodeURI(rawUrl.trim()); 
+      await AudioManager.play(audioUrl, onPlaybackStatusUpdate, surahData?.name, sheikh.name);
+    } catch (e) {
+      notify("تعذر تشغيل المعاينة.");
+    }
   };
 
   const togglePlayback = async () => {
@@ -278,6 +314,7 @@ export default function SurahScreen() {
         </View>
       )}
 
+      {/* مودال القراء بعد التعديل لإضافة زر الاستماع */}
       <Modal visible={showReciterModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, theme.modal]}>
@@ -285,12 +322,62 @@ export default function SurahScreen() {
               <Text style={[styles.modalTitle, theme.text]}>المكتبة الصوتية</Text>
               <TouchableOpacity onPress={() => setShowReciterModal(false)}><Ionicons name="close-circle" size={32} color="#E74C3C" /></TouchableOpacity>
             </View>
-            <FlatList data={reciters.filter(r => r.name.includes(searchQuery))} keyExtractor={(item, index) => index.toString()} renderItem={({item}) => (
-                <View style={[styles.reciterItem, theme.border]}>
-                  <TouchableOpacity onPress={() => { globalCurrentSheikh = item; setSelectedSheikh(item); setShowReciterModal(false); playAudio(item); }} style={styles.useSheikhBtn}><Text style={styles.useSheikhText}>اختيار</Text></TouchableOpacity>
-                  <Text style={[styles.reciterName, theme.text]}>{item.name}</Text>
-                </View>
-            )} />
+            
+            {/* شريط البحث */}
+            <View style={styles.searchBox}>
+              <Ionicons name="search" size={20} color="#95A5A6" style={styles.searchIconModal} />
+              <TextInput
+                style={[styles.searchInputModal, theme.text]}
+                placeholder="ابحث عن الشيخ المفضل..."
+                placeholderTextColor="#95A5A6"
+                textAlign="right"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+            </View>
+
+            <FlatList 
+              data={reciters.filter(r => r.name.includes(searchQuery))} 
+              keyExtractor={(item, index) => index.toString()} 
+              renderItem={({item}) => {
+                const isFavorite = favoriteSheikh === item.id;
+                return (
+                  <View style={[styles.reciterItem, theme.border]}>
+                    <View style={styles.actionButtonsRow}>
+                      <TouchableOpacity 
+                        onPress={() => { 
+                          globalCurrentSheikh = item; 
+                          setSelectedSheikh(item); 
+                          setShowReciterModal(false); 
+                          playAudio(item); 
+                        }} 
+                        style={styles.useSheikhBtn}
+                      >
+                        <Text style={styles.useSheikhText}>اختيار</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity 
+                        onPress={() => previewAudio(item)} 
+                        style={styles.previewSheikhBtn}
+                      >
+                        <Ionicons name="headset" size={16} color="#FFF" style={{marginLeft: 4}}/>
+                        <Text style={styles.useSheikhText}>استماع</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity 
+                        onPress={() => toggleFavorite(item.id)} 
+                        style={styles.favoriteBtn}
+                      >
+                        <Ionicons 
+                          name={isFavorite ? "star" : "star-outline"} 
+                          size={20} 
+                          color={isFavorite ? "#FFD700" : "#95A5A6"} 
+                        />
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={[styles.reciterName, theme.text]}>{item.name}</Text>
+                  </View>
+                );
+              }} 
+            />
           </View>
         </View>
       </Modal>
@@ -334,9 +421,35 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }, modalCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center' },
   modalContent: { width: '100%', height: height * 0.85, borderTopLeftRadius: 40, borderTopRightRadius: 40, padding: 25 },
   modalHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }, modalTitle: { fontSize: 19, fontWeight: 'bold' },
+  
+  // شريط البحث في المودال
+  searchBox: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    backgroundColor: 'rgba(255,255,255,0.1)', 
+    borderRadius: 15, 
+    paddingHorizontal: 15, 
+    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)'
+  },
+  searchIconModal: { marginRight: 10 },
+  searchInputModal: { 
+    flex: 1, 
+    height: 45, 
+    fontSize: 15 
+  },
+  
   reciterItem: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 18, borderBottomWidth: 0.8 },
-  reciterName: { fontSize: 16, flex: 1, textAlign: 'right', marginRight: 15 },
-  useSheikhBtn: { backgroundColor: '#11998e', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 14 }, useSheikhText: { color: '#FFF', fontSize: 13, fontWeight: 'bold' },
+  reciterName: { fontSize: 16, flex: 1, textAlign: 'right', marginRight: 15, lineHeight: 22 },
+  
+  // تنسيق أزرار المكتبة الصوتية الجديد
+  actionButtonsRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  useSheikhBtn: { backgroundColor: '#11998e', paddingHorizontal: 15, paddingVertical: 8, borderRadius: 10 }, 
+  previewSheikhBtn: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#f59e0b', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  favoriteBtn: { backgroundColor: 'rgba(255, 215, 0, 0.2)', width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 215, 0, 0.4)' },
+  useSheikhText: { color: '#FFF', fontSize: 13, fontWeight: 'bold' },
+  
   tafsirBox: { width: '88%', maxHeight: '70%', borderRadius: 35, padding: 25, elevation: 25 },
   tafsirHeader: { fontSize: 20, fontWeight: 'bold', color: '#11998e', textAlign: 'center', borderBottomWidth: 1, borderBottomColor: '#EEE', paddingBottom: 15 },
   tafsirText: { fontSize: 20, lineHeight: 38, textAlign: 'right', marginTop: 10 },

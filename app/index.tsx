@@ -1,143 +1,324 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, StatusBar, ScrollView, Dimensions, Image, ImageBackground } from 'react-native';
-import { router } from 'expo-router';
-import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
+import { useRouter } from 'expo-router';
+import { getApp, getApps, initializeApp } from "firebase/app";
+import { addDoc, collection, getFirestore, serverTimestamp } from "firebase/firestore";
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, I18nManager, Image, ImageBackground, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { CopilotProvider, CopilotStep, useCopilot, walkthroughable } from 'react-native-copilot';
+import { NotificationManager } from './notificationManager';
 
-// استيراد مدير الأذان 🕌
-import { requestNotificationPermissions, scheduleAdhan, clearAllAdhans } from './AdhanManager';
+const WalkthroughableTouchableOpacity = walkthroughable(TouchableOpacity);
+const WalkthroughableView = walkthroughable(View);
 
-const { width } = Dimensions.get('window');
-const cardWidth = (width - 45) / 2;
+if (!I18nManager.isRTL) {
+  I18nManager.allowRTL(true);
+  I18nManager.forceRTL(true);
+}
 
-export default function HomeScreen() {
+const firebaseConfig = {
+  apiKey: "AIzaSyCKO4ylij4Gy-ax87-RTIMGyEzDwCms2MM",
+  authDomain: "hussein-academy.firebaseapp.com",
+  projectId: "hussein-academy",
+  appId: "1:267298430114:web:193305dc8e67258d70cbfb"
+};
+
+let app;
+if (getApps().length === 0) { app = initializeApp(firebaseConfig); } 
+else { app = getApp(); }
+const db = getFirestore(app);
+
+const QURAN_MESSAGES = [
+  "﴿ وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ﴾",
+  "﴿ لَا تَحْزَنْ إِنَّ اللَّهَ مَعَنَا ﴾",
+  "﴿ فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ﴾",
+  "﴿ وَرَحْمَتِي وَسِعَتْ كُلَّ شَيْءٍ ﴾",
+  "﴿ فَاذْكُرُونِي أَذْكُرْكُمْ ﴾"
+];
+
+const APP_SECTIONS = [
+  { id: 'quran', icon: '📖', title: 'القرآن الكريم', desc: 'ابدأ رحلتك الإيمانية بقراءة وتلاوة القرآن الكريم.' },
+  { id: 'azkarScreen', icon: '🤲', title: 'الأذكار اليومية', desc: 'حصن نفسك بأذكار الصباح والمساء.' },
+  { id: 'hadith', icon: '📚', title: 'الأحاديث النبوية', desc: 'تعلم من هدي النبي وسنته الشريفة.' },
+  { id: 'prayer', icon: '🕌', title: 'مواقيت الصلاة', desc: 'تابع مواقيت الصلاة بدقة في مدينتك.' },
+  { id: 'qibla', icon: '🧭', title: 'اتجاه القبلة', desc: 'حدد اتجاه القبلة للصلاة أينما كنت.' },
+  { id: 'tasbeeh', icon: '📿', title: 'السبحة الذكية', desc: 'سبح واذكر الله وتابع عدد تسبيحاتك.' },
+  { id: 'stories', icon: '📜', title: 'قصص الأنبياء', desc: 'خذ العبرة والموعظة من قصص المرسلين.' },
+  { id: 'khutbah', icon: '🎙️', title: 'الخطب والدروس', desc: 'استمع لأفضل المواعظ لتجديد إيمانك.' },
+  { id: 'ruqyah', icon: '🛡️', title: 'الرقية الشرعية', desc: 'احمِ نفسك وأهلك بالرقية الشرعية.' },
+  { id: 'quiz', icon: '🎯', title: 'أسئلة وألعاب', desc: 'اختبر معلوماتك الإسلامية بطريقة ممتعة.' },
+  { id: 'recovery', icon: '🌱', title: 'طريق التعافي', desc: 'خطوات إيمانية للتخلص من العادات السيئة.' },
+  { id: 'advice', icon: '💡', title: 'كنز النصائح', desc: 'نصائح غالية تفيدك في حياتك ودينك.' },
+];
+
+function HomeContent() {
+  const router = useRouter();
+  
+  // 🔥 جبنا الـ copilotEvents من هنا (ده اللي هيحل الإيرور)
+  const { start, copilotEvents } = useCopilot();
+  
+  const scrollRef = useRef<ScrollView>(null);
+  
+  const [name, setName] = useState('');
+  const [isRegistered, setIsRegistered] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(true);
-  const [userName, setUserName] = useState('');
+  const [currentTime, setCurrentTime] = useState('');
+  const [quranMessage, setQuranMessage] = useState('');
 
+  // 🔥 حساس التحريك الذكي للشاشة
   useEffect(() => {
-    const initApp = async () => {
-      // 1. التحقق من المستخدم
-      try {
-        const savedName = await AsyncStorage.getItem('userName');
-        if (!savedName) {
-          router.replace('/auth'); 
+    const handleStepChange = (step: any) => {
+      if (step && step.order) {
+        if (step.order <= 2) {
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
         } else {
-          setUserName(savedName);
+          const rowIndex = Math.floor((step.order - 3) / 2);
+          const scrollAmount = 250 + (rowIndex * 135);
+          scrollRef.current?.scrollTo({ y: scrollAmount, animated: true });
         }
-      } catch (error) {}
-
-      // 2. تفعيل الإشعارات وجدولة الأذان التجريبي
-      const hasPermission = await requestNotificationPermissions();
-      if (hasPermission) {
-        await clearAllAdhans(); // مسح القديم
-        // هنا يمكنك ربط الـ API الخاص بمواقيت الصلاة، هذا مجرد مثال:
-        // await scheduleAdhan('الفجر', '04:30');
-        // await scheduleAdhan('الظهر', '12:00');
-        // await scheduleAdhan('العصر', '15:30');
       }
     };
+
+    if (copilotEvents) {
+      copilotEvents.on('stepChange', handleStepChange);
+      return () => {
+        copilotEvents.off('stepChange', handleStepChange);
+      };
+    }
+  }, [copilotEvents]);
+
+  useEffect(() => {
+    const loadInitialData = async () => {
+      try {
+        const savedName = await AsyncStorage.getItem('userName');
+        const savedTheme = await AsyncStorage.getItem('appTheme');
+        if (savedName) {
+          setName(savedName);
+          setIsRegistered(true);
+        }
+        if (savedTheme !== null) { setIsDarkMode(savedTheme === 'dark'); }
+      } catch (error) { console.log("Error loading data", error); }
+      setLoading(false);
+    };
+
+    const updateTime = () => {
+      const now = new Date();
+      setCurrentTime(now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }));
+    };
+    updateTime();
+    const timer = setInterval(updateTime, 60000);
+    setQuranMessage(QURAN_MESSAGES[Math.floor(Math.random() * QURAN_MESSAGES.length)]);
+    loadInitialData();
+
+    const enableBackgroundAudio = async () => {
+      try {
+        await Audio.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          staysActiveInBackground: true,
+          interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+          playsInSilentModeIOS: true,
+          shouldDuckAndroid: true,
+          interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+          playThroughEarpieceAndroid: false
+        });
+      } catch (error) { console.log(error); }
+    };
+    enableBackgroundAudio();
     
-    initApp();
+    // طلب صلاحيات الإشعارات
+    NotificationManager.requestPermissions();
+    
+    return () => clearInterval(timer);
   }, []);
 
-  const theme = {
-    bgGradient: isDarkMode ? ['rgba(2, 6, 23, 0.85)', 'rgba(15, 23, 42, 0.95)'] : ['rgba(248, 250, 252, 0.9)', 'rgba(241, 245, 249, 0.98)'],
-    card: isDarkMode ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.6)',
-    text: isDarkMode ? '#f8fafc' : '#0f172a',
-    border: isDarkMode ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.05)',
+  const saveName = async () => {
+    if (name.trim().length < 2) return Alert.alert('تنبيه', 'يرجى كتابة اسمك');
+    
+    // 🔥 التعديل هنا: يرفع البيانات الأول
+    try {
+      await addDoc(collection(db, "users"), {
+        userName: name,
+        deviceType: Platform.OS === 'android' ? 'أندرويد 🤖' : 'آيفون 🍎',
+        registrationTime: serverTimestamp(),
+        appVersion: '1.0.0'
+      });
+    } catch (error) {
+      console.log("Error saving to Firebase: ", error);
+    }
+
+    // وبعدين يكمل شغله العادي كأن شيئاً لم يكن
+    await AsyncStorage.setItem('userName', name);
+    setIsRegistered(true);
+    setShowMap(true);
   };
 
-  const FeatureCard = (title: string, icon: string, color: string, route: string, type: string) => (
-    <TouchableOpacity 
-      style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]} 
-      onPress={() => router.push(route as any)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.iconBox}>
-        {type === 'FA' ? <FontAwesome5 name={icon} size={35} color={color} /> :
-         type === 'MCI' ? <MaterialCommunityIcons name={icon} size={40} color={color} /> :
-         <Ionicons name={icon as any} size={40} color={color} />}
-      </View>
-      <Text style={[styles.cardTitle, { color: theme.text }]}>{title}</Text>
-    </TouchableOpacity>
-  );
+  const closeMapAndStartTour = () => {
+    setShowMap(false);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    setTimeout(() => { start(); }, 800);
+  };
+
+  const toggleTheme = async () => {
+    const newTheme = !isDarkMode;
+    setIsDarkMode(newTheme);
+    await AsyncStorage.setItem('appTheme', newTheme ? 'dark' : 'light');
+  };
+
+  if (loading) return null;
+
+  const theme = {
+    glassOverlay: isDarkMode ? 'rgba(2, 6, 23, 0.8)' : 'rgba(255, 255, 255, 0.6)',
+    text: isDarkMode ? '#FFFFFF' : '#020617',
+    cardBg: isDarkMode ? 'rgba(30, 41, 59, 0.6)' : 'rgba(255, 255, 255, 0.7)',
+    cardBorder: isDarkMode ? 'rgba(255, 215, 0, 0.3)' : 'rgba(20, 184, 166, 0.3)',
+    accent: '#FFD700',
+  };
+
+  if (!isRegistered) {
+    return (
+      <ImageBackground source={require('../assets/splash.png')} style={styles.bgImage} resizeMode="cover">
+        <View style={[styles.overlayFull, { backgroundColor: theme.glassOverlay }]}>
+          <View style={[styles.authCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
+            <Image source={require('../assets/icon.png')} style={styles.authLogo} />
+            <Text style={[styles.authTitle, {color: theme.accent}]}>يقين الإيمان</Text>
+            <TextInput 
+              style={[styles.input, { color: theme.text, borderColor: theme.cardBorder }]}
+              placeholder="اكتب اسمك هنا..."
+              placeholderTextColor="#94a3b8"
+              value={name}
+              onChangeText={setName}
+              textAlign="right"
+            />
+            <TouchableOpacity style={[styles.loginBtn, {backgroundColor: theme.accent}]} onPress={saveName}>
+              <Text style={styles.loginBtnText}>دخول</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ImageBackground>
+    );
+  }
+
+  if (showMap) {
+    return (
+      <ImageBackground source={require('../assets/splash.png')} style={styles.bgImage}>
+        <View style={[styles.overlayFull, { backgroundColor: theme.glassOverlay, justifyContent: 'center', padding: 20 }]}>
+          <ScrollView contentContainerStyle={{alignItems: 'center', paddingTop: 40}}>
+            <Text style={[styles.mapTitle, {color: theme.accent}]}>🗺️ خريطة يقين الإيمان</Text>
+            
+            <View style={styles.mapItem}><Text style={styles.mapIcon}>📖</Text><Text style={[styles.mapText, {color: theme.text}]}>القرآن والأذكار: رفيقك اليومي للعبادة.</Text></View>
+            <View style={styles.mapItem}><Text style={styles.mapIcon}>⚙️</Text><Text style={[styles.mapText, {color: theme.text}]}>الإعدادات: لتخصيص مظهر التطبيق والبروفايل.</Text></View>
+            <View style={styles.mapItem}><Text style={styles.mapIcon}>🎧</Text><Text style={[styles.mapText, {color: theme.text}]}>الصوت: يعمل في الخلفية حتى مع قفل الشاشة.</Text></View>
+            <View style={styles.mapItem}><Text style={styles.mapIcon}>💡</Text><Text style={[styles.mapText, {color: theme.text}]}>نصيحة اليوم: جرعة إيمانية متجددة عند كل دخول.</Text></View>
+
+            <TouchableOpacity style={[styles.startBtn, {backgroundColor: theme.accent}]} onPress={closeMapAndStartTour}>
+              <Text style={styles.startBtnText}>ابدأ الرحلة الآن ✨</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      </ImageBackground>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle={isDarkMode ? "light-content" : "dark-content"} />
-      <ImageBackground source={require('../assets/background.jpg')} style={styles.backgroundImage} resizeMode="cover">
-        <LinearGradient colors={theme.bgGradient} style={styles.full}>
-          <SafeAreaView style={styles.safe}>
+    <ImageBackground source={require('../assets/splash.png')} style={styles.bgImage} resizeMode="cover">
+      <View style={[styles.overlayFull, { backgroundColor: theme.glassOverlay }]}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+          
+          <View style={styles.topBar}>
+            <CopilotStep text="تغيير المظهر بين الليلي والنهاري 🌙" order={1} name="theme">
+              <WalkthroughableTouchableOpacity style={[styles.iconBtn, {borderColor: theme.cardBorder}]} onPress={toggleTheme}>
+                <Text style={{ fontSize: 22 }}>{isDarkMode ? '☀️' : '🌙'}</Text>
+              </WalkthroughableTouchableOpacity>
+            </CopilotStep>
+
+            <TouchableOpacity onPress={() => start()} style={styles.manualBtn}>
+              <Text style={styles.manualBtnText}>💡 دليل الأزرار</Text>
+            </TouchableOpacity>
             
-            <LinearGradient colors={['#6366f1', '#4338ca']} start={{x: 0, y: 0}} end={{x: 1, y: 0}} style={styles.glassHeader}>
-              <View style={styles.headerTopRow}>
-                <TouchableOpacity style={styles.profileBtn} onPress={() => router.push('/auth')}>
-                  <View style={styles.avatarBox}>
-                    <Text style={styles.avatarTxt}>{userName ? userName.charAt(0).toUpperCase() : '؟'}</Text>
-                  </View>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setIsDarkMode(!isDarkMode)} style={styles.themeToggle}>
-                  <Ionicons name={isDarkMode ? "sunny" : "moon"} size={28} color="#fbbf24" />
-                </TouchableOpacity>
-              </View>
+            <CopilotStep text="ملفك الشخصي، الأرشيف، ورقم الواتساب ⚙️" order={2} name="profile">
+              <WalkthroughableTouchableOpacity style={[styles.iconBtn, {borderColor: theme.cardBorder}]} onPress={() => router.push('/profile')}>
+                <Text style={{ fontSize: 22 }}>⚙️</Text>
+              </WalkthroughableTouchableOpacity>
+            </CopilotStep>
+          </View>
 
-              <View style={styles.brandContainer}>
-                <View style={styles.logoBadge}>
-                  <Image source={require('../assets/app-logo.png')} style={styles.mainLogo} resizeMode="cover" />
-                </View>
-                <Text style={styles.brandTitle}>يقين الإيمان</Text>
-              </View>
-            </LinearGradient>
+          <View style={[styles.heroCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
+            <Image source={require('../assets/icon.png')} style={styles.heroLogoBig} />
+            <Text style={[styles.heroTitleBig, {color: theme.accent}]}>يقين الإيمان</Text>
+            <Text style={[styles.welcomeText, { color: theme.text }]}>السلام عليكم يا {name} 🌸</Text>
+          </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-              
-              <View style={[styles.welcomeBanner, { backgroundColor: theme.card, borderColor: theme.border }]}>
-                 <Text style={[styles.welcomeTitle, { color: theme.text }]}>طابت أوقاتك يا {userName} 🌿</Text>
-                 <Text style={styles.welcomeSub}>"فَاذْكُرُونِي أَذْكُرْكُمْ"</Text>
-              </View>
+          <View style={[styles.quranCard, { backgroundColor: 'rgba(20, 184, 166, 0.15)', borderColor: '#14b8a6' }]}>
+            <Text style={styles.quranHeader}>✨ رسالة قرآنية لك</Text>
+            <Text style={[styles.quranText, { color: theme.text }]}>{quranMessage}</Text>
+          </View>
 
-              <View style={styles.grid}>
-                {FeatureCard("القرآن الكريم", "quran", "#10b981", "/surah", "FA")}
-                {FeatureCard("الأذكار", "pray", "#f59e0b", "/azkarScreen", "FA")}
-                
-                {/* 🌟 تم حل مشكلة أيقونة الأحاديث هنا 🌟 */}
-                {FeatureCard("الأحاديث", "book-outline", "#8b5cf6", "/hadith", "Ion")}
-                
-                {FeatureCard("المواقيت", "mosque", "#14b8a6", "/prayer", "FA")}
-                {FeatureCard("الخطب والدروس", "podcast", "#4f46e5", "/khutbahs", "MCI")}
-                {FeatureCard("قصص الأنبياء", "videocam", "#0284c7", "/audioStories", "Ion")}
-                {FeatureCard("اتجاه القبلة", "kaaba", "#f97316", "/qibla", "FA")}
-                {FeatureCard("السبحة الذكية", "timer-sand", "#db2777", "/tasbeeh", "MCI")}
-                {FeatureCard("أسئلة وألعاب", "gamepad-variant", "#e11d48", "/quiz", "MCI")}
-                {FeatureCard("الرقية الشرعية", "shield-check", "#059669", "/ruqyah", "MCI")}
-                {FeatureCard("طريق التعافي", "smoking-off", "#ef4444", "/recovery", "MCI")}
-                {FeatureCard("كنز النصائح", "treasure-chest", "#fbbf24", "/advice", "MCI")}
-              </View>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>أقسام التطبيق</Text>
 
-            </ScrollView>
-          </SafeAreaView>
-        </LinearGradient>
-      </ImageBackground>
-    </View>
+          <View style={styles.grid}>
+            {APP_SECTIONS.map((item, index) => (
+              <CopilotStep key={item.id} text={item.desc} order={index + 3} name={item.id}>
+                <WalkthroughableTouchableOpacity 
+                  style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]} 
+                  onPress={() => router.push(`/${item.id}`)}
+                >
+                  <View style={styles.cardIconContainer}><Text style={styles.cardIcon}>{item.icon}</Text></View>
+                  <Text style={[styles.cardTitle, { color: theme.text }]}>{item.title}</Text>
+                </WalkthroughableTouchableOpacity>
+              </CopilotStep>
+            ))}
+          </View>
+        </ScrollView>
+      </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 }, backgroundImage: { width: '100%', height: '100%', flex: 1 }, full: { flex: 1 }, safe: { flex: 1 },
-  glassHeader: { width: width, paddingTop: 10, paddingBottom: 25, borderBottomLeftRadius: 35, borderBottomRightRadius: 35, elevation: 15, shadowColor: '#4338ca', shadowOpacity: 0.5, shadowRadius: 15, shadowOffset: { width: 0, height: 8 }, marginBottom: 20, overflow: 'hidden' },
-  headerTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 15, marginBottom: 10 },
-  brandContainer: { alignItems: 'center', justifyContent: 'center', marginTop: -10 },
-  brandTitle: { fontSize: 26, fontWeight: 'bold', color: '#FFF', marginTop: 10, textShadowColor: 'rgba(0, 0, 0, 0.3)', textShadowOffset: {width: 0, height: 2}, textShadowRadius: 4 },
-  logoBadge: { width: 80, height: 80, borderRadius: 25, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center', elevation: 8, overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(255,255,255,0.8)' },
-  mainLogo: { width: 80, height: 80 }, profileBtn: { padding: 5 },
-  avatarBox: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)', elevation: 5 },
-  avatarTxt: { color: '#FFF', fontWeight: 'bold', fontSize: 20 }, themeToggle: { padding: 5 },
-  scroll: { paddingHorizontal: 15, paddingBottom: 40 },
-  welcomeBanner: { padding: 22, borderRadius: 25, marginBottom: 25, alignItems: 'center', borderWidth: 1.5, elevation: 8, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10 },
-  welcomeTitle: { fontSize: 19, fontWeight: 'bold', textAlign: 'center' }, welcomeSub: { color: '#6366f1', fontSize: 14, marginTop: 4, fontWeight: '700' },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between' },
-  card: { width: cardWidth, paddingVertical: 28, borderRadius: 28, alignItems: 'center', marginBottom: 15, borderWidth: 1.5, elevation: 6, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8 },
-  iconBox: { marginBottom: 12 }, cardTitle: { fontSize: 16, fontWeight: 'bold', textAlign: 'center' },
+  bgImage: { flex: 1, width: '100%', height: '100%' },
+  overlayFull: { flex: 1 },
+  scrollContainer: { padding: 15, paddingTop: Platform.OS === 'ios' ? 70 : 60, paddingBottom: 60 },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25, paddingHorizontal: 5 },
+  iconBtn: { backgroundColor: 'rgba(255, 255, 255, 0.1)', width: 50, height: 50, borderRadius: 25, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  manualBtn: { backgroundColor: 'rgba(255, 215, 0, 0.2)', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: '#FFD700' },
+  manualBtnText: { color: '#FFD700', fontSize: 13, fontWeight: 'bold' },
+  heroCard: { alignItems: 'center', padding: 20, borderRadius: 30, borderWidth: 1, marginBottom: 20 },
+  heroLogoBig: { width: 90, height: 90, borderRadius: 20, borderWidth: 2, borderColor: '#FFD700', marginBottom: 10 },
+  heroTitleBig: { fontSize: 26, fontWeight: 'bold', marginBottom: 5 },
+  welcomeText: { fontSize: 16 },
+  quranCard: { padding: 18, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', marginBottom: 25, alignItems: 'center' },
+  quranHeader: { fontSize: 14, fontWeight: 'bold', color: '#14b8a6', marginBottom: 8 },
+  quranText: { fontSize: 18, fontWeight: 'bold', textAlign: 'center', lineHeight: 28 },
+  sectionTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 15 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  card: { width: '48%', padding: 15, borderRadius: 20, alignItems: 'center', marginBottom: 15, borderWidth: 1 },
+  cardIconContainer: { padding: 10, marginBottom: 5, backgroundColor: 'rgba(255, 215, 0, 0.1)', borderRadius: 50 },
+  cardIcon: { fontSize: 30 },
+  cardTitle: { fontSize: 13, fontWeight: 'bold', textAlign: 'center' },
+  authCard: { padding: 25, borderRadius: 30, borderWidth: 1, alignItems: 'center', marginTop: 100 },
+  authLogo: { width: 100, height: 100, borderRadius: 25, borderWidth: 2, borderColor: '#FFD700', marginBottom: 15 },
+  authTitle: { fontSize: 30, fontWeight: 'bold', marginBottom: 20 },
+  input: { width: '100%', borderRadius: 10, padding: 15, borderWidth: 1, marginBottom: 15 },
+  loginBtn: { width: '100%', padding: 15, borderRadius: 10, alignItems: 'center' },
+  loginBtnText: { fontWeight: 'bold', color: '#000' },
+  mapTitle: { fontSize: 28, fontWeight: 'bold', marginBottom: 30 },
+  mapItem: { flexDirection: 'row', alignItems: 'center', width: '100%', marginBottom: 20, padding: 15, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  mapIcon: { fontSize: 35, marginLeft: 15 },
+  mapText: { fontSize: 14, flex: 1, textAlign: 'right', lineHeight: 22 },
+  startBtn: { width: '100%', padding: 18, borderRadius: 15, alignItems: 'center', marginTop: 20 },
+  startBtnText: { color: '#000', fontSize: 18, fontWeight: 'bold' }
 });
+
+export default function HomeScreenWrapper() {
+  return (
+    <CopilotProvider 
+      labels={{ previous: "السابق", next: "التالي", skip: "إغلاق", finish: "إغلاق" }} 
+      backdropColor="rgba(0,0,0,0.85)"
+      animated={true}
+    >
+      <HomeContent />
+    </CopilotProvider>
+  );
+}

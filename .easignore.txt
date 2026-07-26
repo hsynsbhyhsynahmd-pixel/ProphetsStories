@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+android/
+ios/
+bin/
+build/
+*.mp4
+*.wmv
+*.zip
+*.rar
+assets/

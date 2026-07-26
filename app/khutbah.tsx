@@ -1,140 +1,159 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { StyleSheet, Text, View, TouchableOpacity, FlatList, Image, ActivityIndicator, Alert } from 'react-native';
+import { Audio } from 'expo-av';
 import Slider from '@react-native-community/slider';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LESSONS_DATA } from './lessonsData';
+import { AudioManager } from './audioManager';
 
-// استيراد عسكري المرور 👮‍♂️
-import AudioManager from './AudioManager'; 
+export default function LessonsScreen() {
+  const [viewMode, setViewMode] = useState<'list' | 'player'>('list');
+  const [currentIndex, setCurrentIndex] = useState(-1);
+  const [status, setStatus] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
 
-// 🚀 تم تحويل الخطب لروابط سحابية (Cloud URLs) لتخفيف حجم التطبيق!
-const MY_KHUTBAHS = [
-  { id: 0, title: 'نخلة في الجنة', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/a_palm_tree_in_paradise_by_abu_aldahdaht.m4a' },
-  { id: 1, title: 'كيف نجت البشرية', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/how_did_humanity_escape_from_destruction.m4a' },
-  { id: 2, title: 'وفاة سيدنا داوود', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/how_did_our_master_david_die_what_did_ou.m4a' },
-  { id: 3, title: 'قصة المسافر', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/listen_to_an_interesting_travelers_story.m4a' },
-  { id: 4, title: 'مخطط تقسيم الأمة', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/sheikh_muhammad_alarifi__the_plan_to_div.m4a' },
-  { id: 5, title: 'قصة الحجاج بن يوسف', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/sheikh_muhammad_alarifi__the_story_of_al.m4a' },
-  { id: 6, title: 'قصة هاروت وماروت', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/sheikh_muhammad_alarifi__the_story_of_ha.m4a' },
-  { id: 7, title: 'قصة سيدنا إسحاق', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/sheikh_muhammad_alarifi__the_story_of_is.m4a' },
-  { id: 8, title: 'قصة السيدة سارة', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/sheikh_muhammad_alarifi__the_story_of_sa.m4a' },
-  { id: 9, title: 'معجزات القرآن', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/stories_of_miracles_in_the_quran__episod.m4a' },
-  { id: 10, title: 'الحطاب الفقير والكنز', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/thestoryof_the_poor_woodcutter_and_an_un.m4a' },
-  { id: 11, title: 'قصة بلال بن رباح', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_complete_story_of_bilal_bin_rabah__f.m4a' },
-  { id: 12, title: 'العبد الصالح والجنة', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_great_story_of_the_servant_who_wante.m4a' },
-  { id: 13, title: 'الرجل الذي أحرق القرآن', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_a_man_who_burned_the_quran_.m4a' },
-  { id: 14, title: 'الفقير وزوجته', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_a_poor_man_whose_wife_left_.m4a' },
-  { id: 15, title: 'الأب وأبنائه الأربعة', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_father_whose_children_e.m4a' },
-  { id: 16, title: 'الأبرص والأقرع والأعمى', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_leper_the_bald_man_and_.m4a' },
-  { id: 17, title: 'زواج النبي من خديجة', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_marriage_of_the_prophet.m4a' },
-  { id: 18, title: 'أصحاب الأخدود', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_people_of_the_groove_is.m4a' },
-  { id: 19, title: 'الراعي والـ 3 هدايا', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_poor_shepherd_the_three.m4a' },
-  { id: 20, title: 'داوود وطالوت وجالوت', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_prophet_david_talut_gol.m4a' },
-  { id: 21, title: 'الكنز الذي دمر صاحبه', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_story_of_the_treasure_that_destroyed.m4a' },
-  { id: 22, title: 'الأختان اليتيمتان والظالم', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/the_two_orphan_sisters_and_the_oppressiv.m4a' },
-  { id: 23, title: 'أصحاب الكهف', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/who_are_the_owners_of_the_cave_the_great.m4a' },
-  { id: 24, title: 'من هو الخضر؟', file: 'https://archive.org/download/yaqeen-aleman-audio-2026/who_is_alkhader_where_was_his_meeting_wi.m4a' },
-];
+  useEffect(() => {
+    Audio.setAudioModeAsync({
+      staysActiveInBackground: true,
+      playsInSilentModeIOS: true,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    });
+  }, []);
 
-export default function AudioPlayer() {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const getSafeUrl = (url: string) => encodeURI(url);
 
-  const isThisKhutbahActive = isPlaying && AudioManager.getCurrentSource() === MY_KHUTBAHS[currentIndex].file;
+  async function playAudio(index: number) {
+    if (currentIndex === index && AudioManager.globalSound) {
+        setViewMode('player');
+        return;
+    }
 
-  const onStatusUpdate = (status: any) => {
-    if (status.isLoaded) {
-      setPosition(status.positionMillis);
-      setDuration(status.durationMillis);
-      setIsPlaying(status.isPlaying);
-      if (status.didJustFinish) playNext();
+    try {
+      setLoading(true);
+      setCurrentIndex(index);
+      
+      const audioUrl = getSafeUrl(LESSONS_DATA[index].url);
+      
+      // التشغيل عن طريق العسكري مباشرة
+      await AudioManager.play(audioUrl, (s) => setStatus(s));
+
+      setLoading(false);
+      setViewMode('player');
+    } catch (e) {
+      setLoading(false);
+      Alert.alert("تنبيه", "تأكد من استقرار الإنترنت وحاول مجدداً.");
+    }
+  }
+
+  const togglePlayPause = async () => {
+    if (status?.isPlaying) {
+      await AudioManager.pause();
+    } else {
+      await AudioManager.resume();
     }
   };
 
-  const loadAudio = async (index: number) => {
-    setIsLoading(true);
-    setCurrentIndex(index);
-    // إرسال الرابط والعنوان لعسكري المرور
-    await AudioManager.play(MY_KHUTBAHS[index].file, onStatusUpdate);
-    setIsLoading(false);
-  };
-
-  const togglePlay = async () => {
-    if (!isThisKhutbahActive) { loadAudio(currentIndex); return; }
-    isPlaying ? await AudioManager.pause() : await AudioManager.resume();
-  };
-
-  const playNext = () => loadAudio((currentIndex + 1) % MY_KHUTBAHS.length);
-  const playPrev = () => loadAudio((currentIndex - 1 + MY_KHUTBAHS.length) % MY_KHUTBAHS.length);
+  const handleNext = () => playAudio((currentIndex + 1) % LESSONS_DATA.length);
+  const handlePrev = () => playAudio((currentIndex - 1 + LESSONS_DATA.length) % LESSONS_DATA.length);
 
   const formatTime = (ms: number) => {
-    if (!ms) return "0:00";
+    if (!ms) return "00:00";
     const mins = Math.floor(ms / 60000);
-    const secs = ((ms % 60000) / 1000).toFixed(0);
-    return `${mins}:${Number(secs) < 10 ? '0' : ''}${secs}`;
+    const secs = Math.floor((ms % 60000) / 1000);
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
-  return (
-    <LinearGradient colors={['#0f172a', '#1e1b4b']} style={{flex:1}}>
-      <SafeAreaView style={{flex:1}}>
+  if (viewMode === 'player') {
+    return (
+      <View style={styles.container}>
         <View style={styles.header}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-                <Ionicons name="arrow-forward" size={24} color="#FFF" />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>الخطب والدروس</Text>
-            <MaterialCommunityIcons name="microphone" size={28} color="#fbbf24" />
+           <TouchableOpacity onPress={() => setViewMode('list')}><Ionicons name="chevron-down" size={35} color="#fff" /></TouchableOpacity>
+           <Text style={styles.headerTitle}>يقين الإيمان - الدروس</Text>
         </View>
 
-        <View style={styles.playerCard}>
-            <MaterialCommunityIcons name="headphones" size={80} color="#fbbf24" />
-            <Text style={styles.mainTitle}>{MY_KHUTBAHS[currentIndex].title}</Text>
-            <Slider 
-                style={{width: '100%', height: 40, marginTop: 15}} 
-                minimumValue={0} 
-                maximumValue={duration || 1} 
-                value={position} 
-                minimumTrackTintColor="#fbbf24" 
-                onSlidingComplete={async (v) => { const s = AudioManager.getSound(); if(s) await s.setPositionAsync(v); }} 
-            />
-            <View style={styles.timeRow}>
-              <Text style={styles.timeLabel}>{formatTime(position)}</Text>
-              <Text style={styles.timeLabel}>{formatTime(duration)}</Text>
-            </View>
-            <View style={styles.btns}>
-              <TouchableOpacity onPress={playPrev}><Ionicons name="play-skip-back" size={35} color="#FFF" /></TouchableOpacity>
-              <TouchableOpacity onPress={togglePlay} style={styles.playCircle}>
-                {isLoading ? <ActivityIndicator color="#000" /> : <Ionicons name={isThisKhutbahActive ? "pause" : "play"} size={45} color="#000" />}
-              </TouchableOpacity>
-              <TouchableOpacity onPress={playNext}><Ionicons name="play-skip-forward" size={35} color="#FFF" /></TouchableOpacity>
-            </View>
-        </View>
+        <View style={styles.playerContent}>
+          <View style={styles.discOuter}>
+             <Image source={require('../assets/icon.png')} style={styles.discImage} />
+             {loading && <View style={styles.loadingOverlay}><ActivityIndicator size="large" color="#10b981" /></View>}
+          </View>
+          
+          <Text style={styles.playingTitle}>{LESSONS_DATA[currentIndex]?.title}</Text>
 
-        <FlatList data={MY_KHUTBAHS} keyExtractor={item => item.id.toString()} renderItem={({ item, index }) => (
-            <TouchableOpacity style={[styles.item, currentIndex === index && styles.activeItem]} onPress={() => loadAudio(index)}>
-              <Text style={[styles.itemText, currentIndex === index && {color: '#fbbf24'}]}>{item.title}</Text>
-              {currentIndex === index && isThisKhutbahActive && <MaterialCommunityIcons name="volume-high" size={20} color="#fbbf24" />}
+          <Slider 
+            style={styles.slider} 
+            minimumValue={0} 
+            maximumValue={status?.durationMillis || 1} 
+            value={status?.positionMillis || 0} 
+            minimumTrackTintColor="#10b981" 
+            onSlidingComplete={async(v) => await AudioManager.globalSound?.setPositionAsync(v)}
+          />
+
+          <View style={styles.timeInfo}>
+            <Text style={{color: '#94a3b8'}}>{formatTime(status?.positionMillis)}</Text>
+            <Text style={{color: '#94a3b8'}}>{formatTime(status?.durationMillis)}</Text>
+          </View>
+
+          <View style={styles.controlsRow}>
+            <TouchableOpacity onPress={handlePrev} disabled={loading}><Ionicons name="play-skip-back" size={45} color={loading ? "#475569" : "#fff"} /></TouchableOpacity>
+            <TouchableOpacity style={styles.playBtnLarge} onPress={togglePlayPause} disabled={loading}>
+               <Ionicons name={status?.isPlaying ? "pause" : "play"} size={50} color="#fff" />
             </TouchableOpacity>
-        )} />
-      </SafeAreaView>
-    </LinearGradient>
+            <TouchableOpacity onPress={handleNext} disabled={loading}><Ionicons name="play-skip-forward" size={45} color={loading ? "#475569" : "#fff"} /></TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()}><Ionicons name="arrow-forward" size={30} color="#fff" /></TouchableOpacity>
+        <Text style={styles.headerTitle}>يقين الإيمان</Text>
+      </View>
+
+      <FlatList 
+        data={LESSONS_DATA} 
+        keyExtractor={(item) => item.id}
+        renderItem={({ item, index }) => (
+          <TouchableOpacity 
+            style={[styles.card, currentIndex === index && {borderColor: '#10b981', borderWidth: 1}]} 
+            onPress={() => playAudio(index)}
+          >
+            {loading && currentIndex === index ? (
+                <ActivityIndicator color="#10b981" size="small" />
+            ) : (
+                <MaterialCommunityIcons name={currentIndex === index && status?.isPlaying ? "pause-circle" : "play-circle"} size={35} color="#10b981" />
+            )}
+            <View style={{flex: 1, marginRight: 15}}>
+              <Text style={styles.cardTxt} numberOfLines={2}>{item.title}</Text>
+              <Text style={{color: '#94a3b8', fontSize: 12, textAlign: 'right'}}>
+                {currentIndex === index ? (status?.isPlaying ? "شغال الآن..." : "متوقف مؤقتاً") : "اضغط للاستماع"}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )} 
+      />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent:'center', alignItems:'center' },
-  headerTitle: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
-  playerCard: { alignItems: 'center', padding: 20, backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 30, margin: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-  mainTitle: { color: '#FFF', fontSize: 20, fontWeight: 'bold', marginTop: 10, textAlign:'center' },
-  timeRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%' }, timeLabel: { color: '#94a3b8', fontSize: 12 },
-  btns: { flexDirection: 'row', alignItems: 'center', marginTop: 15 },
-  playCircle: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#fbbf24', justifyContent: 'center', alignItems: 'center', marginHorizontal: 30 },
-  item: { flexDirection: 'row-reverse', padding: 18, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', alignItems:'center', justifyContent: 'space-between' },
-  itemText: { color: '#cbd5e1', fontSize: 16, textAlign: 'right' },
-  activeItem: { backgroundColor: 'rgba(251, 191, 36, 0.05)' }
+  container: { flex: 1, backgroundColor: '#0f172a' },
+  header: { flexDirection: 'row-reverse', padding: 20, backgroundColor: '#1e293b', justifyContent: 'space-between', alignItems: 'center' },
+  headerTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
+  card: { flexDirection: 'row-reverse', backgroundColor: '#1e293b', padding: 18, marginHorizontal: 15, marginBottom: 12, borderRadius: 15, alignItems: 'center', borderWidth: 1, borderColor: 'transparent' },
+  cardTxt: { color: '#fff', fontSize: 16, textAlign: 'right', fontWeight: 'bold' },
+  playerContent: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  discOuter: { width: 220, height: 220, borderRadius: 110, borderWidth: 5, borderColor: '#10b981', overflow: 'hidden', marginBottom: 30, elevation: 15, justifyContent: 'center', alignItems: 'center' },
+  discImage: { width: '100%', height: '100%' },
+  loadingOverlay: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.5)', width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
+  playingTitle: { color: '#fff', fontSize: 16, textAlign: 'center', marginBottom: 30, fontWeight: 'bold', paddingHorizontal: 20 },
+  slider: { width: '100%', height: 40 },
+  timeInfo: { flexDirection: 'row', justifyContent: 'space-between', width: '95%', marginBottom: 30 },
+  controlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', width: '100%', marginTop: 20 },
+  playBtnLarge: { width: 90, height: 90, borderRadius: 45, backgroundColor: '#10b981', justifyContent: 'center', alignItems: 'center' }
 });
