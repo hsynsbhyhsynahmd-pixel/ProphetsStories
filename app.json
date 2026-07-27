@@ -2,7 +2,7 @@
   "expo": {
     "name": "يقين الإيمان",
     "slug": "YaqeenAlIman",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,7 +21,7 @@
         "backgroundColor": "#0f172a"
       },
       "package": "com.hussein.yaqeen",
-      "versionCode": 1,
+      "versionCode": 3,
       "permissions": [
         "WAKE_LOCK",
         "FOREGROUND_SERVICE",
@@ -30,7 +30,9 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
         "ACCESS_NOTIFICATION_POLICY",
-        "SCHEDULE_EXACT_ALARM"
+        "SCHEDULE_EXACT_ALARM",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ]
     },
     "web": {
@@ -42,7 +44,14 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#11998e"
+          "color": "#11998e",
+          "sounds": ["./assets/adhan.mp3"]
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "يحتاج التطبيق للموقع لحساب مواقيت الصلاة بدقة."
         }
       ]
     ],

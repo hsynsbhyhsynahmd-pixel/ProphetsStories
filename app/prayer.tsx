@@ -4,12 +4,14 @@ import { CalculationMethod, Coordinates, PrayerTimes } from 'adhan';
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Dimensions, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AudioManager } from './audioManager';
 import { NotificationManager } from './notificationManager';
+
+const { width } = Dimensions.get('window');
 
 // 🌐 رابط الإقامة الافتراضي (عبد الباسط)
 const DEFAULT_IQAMAH = { uri: 'https://files.catbox.moe/ru4oj6.mp3' };
@@ -37,6 +39,18 @@ export default function SmartAdhanApp() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [adhanEnabled, setAdhanEnabled] = useState(true);
   const [lastAdhanPlayed, setLastAdhanPlayed] = useState<string>('');
+  
+  // 🔊 التحكم في الصوت
+  const [volume, setVolume] = useState(1.0);
+  const [showVolumeSlider, setShowVolumeSlider] = useState(false);
+  
+  // ⏰ التذكير بالصلاة على فترات
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderInterval, setReminderInterval] = useState(30); // بالدقائق
+  const reminderTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 📊 شريط الإشعارات
+  const [notificationBanner, setNotificationBanner] = useState<{type: string, message: string} | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -50,7 +64,18 @@ export default function SmartAdhanApp() {
       try {
         // طلب صلاحيات الإشعارات
         await NotificationManager.requestPermissions();
-        await NotificationManager.createNotificationChannel();
+        await NotificationManager.createNotificationChannels();
+
+        // تحميل الإعدادات المحفوظة
+        const savedVolume = await AsyncStorage.getItem('adhan_volume');
+        if (savedVolume) setVolume(parseFloat(savedVolume));
+        
+        const savedReminder = await AsyncStorage.getItem('prayer_reminder_enabled');
+        if (savedReminder === 'true') {
+          setReminderEnabled(true);
+          const interval = await AsyncStorage.getItem('prayer_reminder_interval');
+          if (interval) setReminderInterval(parseInt(interval));
+        }
 
         let location = await Location.getCurrentPositionAsync({});
         const coords = new Coordinates(location.coords.latitude, location.coords.longitude);
@@ -89,6 +114,60 @@ export default function SmartAdhanApp() {
     })();
   }, []);
 
+  // ⏰ مؤقت التذكير بالصلاة على فترات
+  useEffect(() => {
+    if (reminderEnabled && prayers) {
+      startReminderTimer();
+    } else {
+      stopReminderTimer();
+    }
+    
+    return () => stopReminderTimer();
+  }, [reminderEnabled, reminderInterval, prayers]);
+
+  const startReminderTimer = () => {
+    stopReminderTimer();
+    reminderTimerRef.current = setInterval(() => {
+      showPrayerReminder();
+    }, reminderInterval * 60 * 1000);
+  };
+
+  const stopReminderTimer = () => {
+    if (reminderTimerRef.current) {
+      clearInterval(reminderTimerRef.current);
+      reminderTimerRef.current = null;
+    }
+  };
+
+  const showPrayerReminder = () => {
+    const now = new Date();
+    const prayersArray = [
+      { name: 'الفجر', time: prayers.Fajr },
+      { name: 'الظهر', time: prayers.Dhuhr },
+      { name: 'العصر', time: prayers.Asr },
+      { name: 'المغرب', time: prayers.Maghrib },
+      { name: 'العشاء', time: prayers.Isha }
+    ];
+    
+    // إيجاد أقرب صلاة لم تأتِ بعد
+    const nextPrayer = prayersArray.find(p => p.time > now);
+    const prevPrayer = [...prayersArray].reverse().find(p => p.time <= now);
+    
+    let message = '';
+    if (nextPrayer) {
+      const minsUntil = Math.round((nextPrayer.time.getTime() - now.getTime()) / 60000);
+      message = `تذكير: باقي ${minsUntil} دقائق على أذان ${nextPrayer.name}`;
+    } else {
+      message = 'غداً بإذن الله، لا تنس أذان الفجر 🌙';
+    }
+    
+    // إظهار شريط الإشعار
+    setNotificationBanner({ type: 'reminder', message });
+    
+    // إشعار نظامي
+    NotificationManager.showAdhanNotification('تذكير', cityName);
+  };
+
   useEffect(() => {
     const timer = setInterval(() => {
       const now = new Date();
@@ -114,7 +193,11 @@ export default function SmartAdhanApp() {
             setLastAdhanPlayed(prayerKey);
             triggerAdhan();
             NotificationManager.showAdhanNotification(p.name, cityName);
-            Alert.alert("حي على الصلاة", `حان الآن موعد أذان ${p.name}`);
+            
+            // إشعار في الشريط
+            setNotificationBanner({ type: 'adhan', message: `حان الآن موعد أذان ${p.name}` });
+            
+            setTimeout(() => setNotificationBanner(null), 5000);
           }
         });
       }
@@ -150,6 +233,8 @@ export default function SmartAdhanApp() {
         { shouldPlay: true },
         onPlaybackStatusUpdate
       );
+      // 🔊 ضبط الصوت
+      await newSound.setVolumeAsync(volume);
       AudioManager.globalSound = newSound;
     } catch (e) { console.log(e); }
   };
@@ -163,7 +248,13 @@ export default function SmartAdhanApp() {
         { shouldPlay: true },
         onPlaybackStatusUpdate
       );
+      // 🔊 ضبط الصوت
+      await newSound.setVolumeAsync(volume);
       AudioManager.globalSound = newSound;
+      
+      // إشعار في الشريط
+      setNotificationBanner({ type: 'audio', message: `جاري تشغيل ${type === 'adhan' ? 'الأذان' : 'الإقامة'} - ${item.sheikh}` });
+      setTimeout(() => setNotificationBanner(null), 4000);
     } catch (e) { Alert.alert('خطأ', 'تعذر تشغيل الصوت. تأكد من اتصالك بالإنترنت.'); }
   };
 
@@ -179,9 +270,51 @@ export default function SmartAdhanApp() {
     
     if (newValue && prayers) {
       await NotificationManager.scheduleAdhanNotifications(prayers, cityName);
-      Alert.alert('✅ تم التفعيل', 'سيتم تشغيل الأذان تلقائياً عند حلول كل وقت');
+      setNotificationBanner({ type: 'success', message: '✅ تم تفعيل الأذان التلقائي' });
     } else {
-      Alert.alert('⏸️ تم التعطيل', 'لن يتم تشغيل الأذان تلقائياً');
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      setNotificationBanner({ type: 'info', message: '⏸️ تم تعطيل الأذان التلقائي' });
+    }
+    setTimeout(() => setNotificationBanner(null), 4000);
+  };
+
+  // 🔊 تغيير مستوى الصوت
+  const changeVolume = async (delta: number) => {
+    const newVolume = Math.max(0, Math.min(1, volume + delta));
+    setVolume(newVolume);
+    await AsyncStorage.setItem('adhan_volume', newVolume.toString());
+    
+    // ضبط صوت الصوت الحالي إن وجد
+    if (AudioManager.globalSound) {
+      await AudioManager.globalSound.setVolumeAsync(newVolume);
+    }
+    
+    setNotificationBanner({ type: 'volume', message: `🔊 الصوت: ${Math.round(newVolume * 100)}%` });
+    setTimeout(() => setNotificationBanner(null), 1500);
+  };
+
+  // ⏰ تفعيل/تعطيل التذكير
+  const toggleReminder = async () => {
+    const newValue = !reminderEnabled;
+    setReminderEnabled(newValue);
+    await AsyncStorage.setItem('prayer_reminder_enabled', newValue ? 'true' : 'false');
+    
+    if (newValue) {
+      setNotificationBanner({ type: 'success', message: `✅ تم تفعيل التذكير كل ${reminderInterval} دقيقة` });
+    } else {
+      setNotificationBanner({ type: 'info', message: '⏸️ تم تعطيل التذكير' });
+    }
+    setTimeout(() => setNotificationBanner(null), 4000);
+  };
+
+  // ⏰ تغيير فترة التذكير
+  const changeReminderInterval = async (delta: number) => {
+    const newInterval = Math.max(15, Math.min(120, reminderInterval + delta));
+    setReminderInterval(newInterval);
+    await AsyncStorage.setItem('prayer_reminder_interval', newInterval.toString());
+    
+    if (reminderEnabled) {
+      startReminderTimer();
     }
   };
 
@@ -196,6 +329,17 @@ export default function SmartAdhanApp() {
       <LinearGradient colors={['#F5F7FA', '#E2E8F0']} style={styles.full}>
         <SafeAreaView style={{ flex: 1 }}>
           <ScrollView showsVerticalScrollIndicator={false}>
+            
+            {/* 📊 شريط الإشعارات */}
+            {notificationBanner && (
+              <View style={styles.notificationBanner}>
+                <Text style={styles.notificationText}>{notificationBanner.message}</Text>
+                <TouchableOpacity onPress={() => setNotificationBanner(null)}>
+                  <Ionicons name="close" size={18} color="#FFF" />
+                </TouchableOpacity>
+              </View>
+            )}
+            
             <View style={styles.timeCard}>
               <View style={styles.locationTag}>
                 <Ionicons name="location" size={18} color="#007BFF" />
@@ -227,7 +371,21 @@ export default function SmartAdhanApp() {
               </TouchableOpacity>
             )}
 
-            {/* زر تفعيل/تعطيل الأذان التلقائي */}
+            {/* 🔊 شريط التحكم في الصوت */}
+            <View style={styles.volumeControl}>
+              <TouchableOpacity onPress={() => changeVolume(-0.1)}>
+                <Ionicons name="volume-low" size={24} color="#007BFF" />
+              </TouchableOpacity>
+              <View style={styles.volumeBarContainer}>
+                <View style={[styles.volumeBar, { width: `${volume * 100}%` }]} />
+              </View>
+              <Text style={styles.volumeText}>{Math.round(volume * 100)}%</Text>
+              <TouchableOpacity onPress={() => changeVolume(0.1)}>
+                <Ionicons name="volume-high" size={24} color="#007BFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* 🔔 زر تفعيل/تعطيل الأذان التلقائي */}
             <TouchableOpacity 
               style={[styles.adhanToggleBtn, adhanEnabled ? styles.adhanEnabled : styles.adhanDisabled]} 
               onPress={toggleAdhan}
@@ -241,6 +399,35 @@ export default function SmartAdhanApp() {
                 {adhanEnabled ? '🔔 الأذان التلقائي مفعّل' : '🔕 الأذان التلقائي معطّل'}
               </Text>
             </TouchableOpacity>
+
+            {/* ⏰ قسم التذكير بالصلاة على فترات */}
+            <View style={styles.reminderSection}>
+              <TouchableOpacity 
+                style={[styles.reminderToggleBtn, reminderEnabled ? styles.reminderEnabled : styles.reminderDisabled]} 
+                onPress={toggleReminder}
+              >
+                <Ionicons 
+                  name={reminderEnabled ? "alarm" : "alarm-outline"} 
+                  size={22} 
+                  color="#FFF" 
+                />
+                <Text style={styles.reminderToggleText}>
+                  {reminderEnabled ? '⏰ تذكير مفعّل' : '⏰ تذكير معطّل'}
+                </Text>
+              </TouchableOpacity>
+              
+              {reminderEnabled && (
+                <View style={styles.reminderIntervalControl}>
+                  <TouchableOpacity onPress={() => changeReminderInterval(-15)} style={styles.intervalBtn}>
+                    <Ionicons name="remove" size={24} color="#007BFF" />
+                  </TouchableOpacity>
+                  <Text style={styles.intervalText}>كل {reminderInterval} دقيقة</Text>
+                  <TouchableOpacity onPress={() => changeReminderInterval(15)} style={styles.intervalBtn}>
+                    <Ionicons name="add" size={24} color="#007BFF" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
 
             <Text style={styles.sectionTitle}>مؤذن الصلاة المفضل 🎤</Text>
             {LOCAL_LIBRARY.map((item) => (
@@ -280,6 +467,100 @@ export default function SmartAdhanApp() {
 const styles = StyleSheet.create({
   container: { flex: 1 }, 
   full: { flex: 1 },
+  
+  // 📊 شريط الإشعارات
+  notificationBanner: {
+    backgroundColor: '#11998e',
+    marginHorizontal: 20,
+    marginTop: 10,
+    padding: 15,
+    borderRadius: 15,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    elevation: 5,
+  },
+  notificationText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+    flex: 1,
+    textAlign: 'right',
+  },
+  
+  // 🔊 شريط التحكم في الصوت
+  volumeControl: {
+    flexDirection: 'row-reverse',
+    backgroundColor: '#FFF',
+    marginHorizontal: 20,
+    marginBottom: 15,
+    padding: 15,
+    borderRadius: 15,
+    alignItems: 'center',
+    elevation: 3,
+  },
+  volumeBarContainer: {
+    flex: 1,
+    height: 8,
+    backgroundColor: '#E0E0E0',
+    borderRadius: 4,
+    marginHorizontal: 12,
+  },
+  volumeBar: {
+    height: 8,
+    backgroundColor: '#11998e',
+    borderRadius: 4,
+  },
+  volumeText: {
+    color: '#1E293B',
+    fontSize: 14,
+    fontWeight: 'bold',
+    width: 45,
+    textAlign: 'center',
+  },
+  
+  // ⏰ قسم التذكير
+  reminderSection: {
+    marginHorizontal: 20,
+    marginBottom: 15,
+  },
+  reminderToggleBtn: {
+    flexDirection: 'row-reverse',
+    padding: 15,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 3,
+  },
+  reminderEnabled: { backgroundColor: '#F59E0B' },
+  reminderDisabled: { backgroundColor: '#94A3B8' },
+  reminderToggleText: { color: '#FFF', fontSize: 15, fontWeight: 'bold', marginRight: 8 },
+  
+  reminderIntervalControl: {
+    flexDirection: 'row-reverse',
+    backgroundColor: '#FFF',
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
+  },
+  intervalBtn: {
+    width: 44,
+    height: 44,
+    backgroundColor: '#F0F7FF',
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  intervalText: {
+    color: '#1E293B',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginHorizontal: 20,
+  },
+  
   timeCard: { backgroundColor: '#FFFFFF', margin: 20, padding: 25, borderRadius: 25, alignItems: 'center', elevation: 5 },
   locationTag: { flexDirection: 'row-reverse', alignItems: 'center', marginBottom: 10 },
   locationText: { color: '#007BFF', fontSize: 15, marginRight: 5, fontWeight: 'bold' },
@@ -306,3 +587,6 @@ const styles = StyleSheet.create({
   btnIqamah: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#10B981', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 12 },
   btnText: { color: '#FFF', fontSize: 14, fontWeight: '600', marginRight: 6 }
 });
+
+// إضافة استيراد Notifications إذا لم يكن موجوداً
+import * as Notifications from 'expo-notifications';

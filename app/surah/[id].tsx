@@ -13,6 +13,9 @@ import { AudioManager } from '../audioManager';
 
 const { height } = Dimensions.get('window');
 
+// ✅ إجمالي عدد سور القرآن
+const TOTAL_SURAH_COUNT = 114;
+
 let globalCurrentSheikh = { id: 'afs', name: 'مشاري العفاسي', server: 'https://server8.mp3quran.net/afs/' };
 
 export default function SurahScreen() {
@@ -23,14 +26,15 @@ export default function SurahScreen() {
   const scrollOffsetRef = useRef(0); 
   const ayahLayouts = useRef<{[key: number]: number}>({}); 
   const isUserDragging = useRef(false); 
-  const requestRef = useRef<number>(); 
+  const requestRef = useRef<number>();
+  const autoScrollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
   const [surahData, setSurahData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isReaderMode, setIsReaderMode] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
-  const [scrollSpeed, setScrollSpeed] = useState(1); 
+  const [scrollSpeed, setScrollSpeed] = useState(3); // ✅ تم رفع السرعة الافتراضية
   const isAutoScrollingRef = useRef(isAutoScrolling);
   const scrollSpeedRef = useRef(scrollSpeed);
 
@@ -47,6 +51,11 @@ export default function SurahScreen() {
   const [isBuffering, setIsBuffering] = useState(false);
   const [favoriteSheikh, setFavoriteSheikh] = useState<string | null>(null);
 
+  // ✅ حساب أرقام السور
+  const currentSurahNumber = parseInt(String(id)) || 1;
+  const hasPrevious = currentSurahNumber > 1;
+  const hasNext = currentSurahNumber < TOTAL_SURAH_COUNT;
+
   // فحص هل هذه السورة هي التي تعمل الآن؟
   const paddedId = String(id).padStart(3, '0');
   const isThisSurahActive = isPlaying && typeof AudioManager.getCurrentSource() === 'string' && AudioManager.getCurrentSource()?.includes(paddedId);
@@ -58,7 +67,10 @@ export default function SurahScreen() {
 
   useEffect(() => {
     initSurah();
-    return () => { if (requestRef.current) cancelAnimationFrame(requestRef.current); };
+    return () => {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+      if (autoScrollIntervalRef.current) clearInterval(autoScrollIntervalRef.current);
+    };
   }, [id]);
 
   const initSurah = async () => {
@@ -214,19 +226,44 @@ export default function SurahScreen() {
     isPlaying ? await AudioManager.pause() : await AudioManager.resume();
   };
 
+  // ✅ التمرير التلقائي باستخدام setInterval للحصول على سرعة أعلى
   const scrollStep = () => {
     if (!isAutoScrollingRef.current) return;
     if (scrollRef.current && !isUserDragging.current) {
-      scrollOffsetRef.current += (scrollSpeedRef.current * 0.8); 
+      scrollOffsetRef.current += (scrollSpeedRef.current * 1.5); // ✅ زيادة السرعة
       scrollRef.current.scrollTo({ y: scrollOffsetRef.current, animated: false });
     }
-    requestRef.current = requestAnimationFrame(scrollStep);
+    // استخدام setInterval بدلاً من requestAnimationFrame للتشغيل الأسرع
   };
 
   useEffect(() => {
-    if (isAutoScrolling) requestRef.current = requestAnimationFrame(scrollStep);
-    else if (requestRef.current) cancelAnimationFrame(requestRef.current);
+    if (isAutoScrolling) {
+      // ✅ سرعة أعلى للتمرير التلقائي
+      autoScrollIntervalRef.current = setInterval(scrollStep, 50); // كل 50ms
+    } else {
+      if (autoScrollIntervalRef.current) clearInterval(autoScrollIntervalRef.current);
+    }
+    
+    return () => {
+      if (autoScrollIntervalRef.current) clearInterval(autoScrollIntervalRef.current);
+    };
   }, [isAutoScrolling]);
+
+  // ✅ الانتقال للسورة السابقة
+  const goToPreviousSurah = () => {
+    if (hasPrevious) {
+      const prevId = currentSurahNumber - 1;
+      router.replace(`/surah/${prevId}`);
+    }
+  };
+
+  // ✅ الانتقال للسورة التالية
+  const goToNextSurah = () => {
+    if (hasNext) {
+      const nextId = currentSurahNumber + 1;
+      router.replace(`/surah/${nextId}`);
+    }
+  };
 
   const theme = isDarkMode ? darkStyles : lightStyles;
 
@@ -237,10 +274,27 @@ export default function SurahScreen() {
   return (
     <SafeAreaView style={[styles.container, theme.bg]}>
       <StatusBar barStyle={isDarkMode ? "light-content" : "dark-content"} />
+      
+      {/* ✅ الرأس مع أزرار التنقل بين السور */}
       <LinearGradient colors={['#11998e', '#38ef7d']} style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
-          <Ionicons name="arrow-forward" size={24} color="#FFF" />
-        </TouchableOpacity>
+        <View style={styles.navButtonsContainer}>
+          <TouchableOpacity 
+            onPress={goToPreviousSurah} 
+            style={[styles.navBtn, !hasPrevious && styles.navBtnDisabled]}
+            disabled={!hasPrevious}
+          >
+            <Ionicons name="chevron-back" size={26} color="#FFF" />
+          </TouchableOpacity>
+          <Text style={styles.surahNumber}>{currentSurahNumber} / {TOTAL_SURAH_COUNT}</Text>
+          <TouchableOpacity 
+            onPress={goToNextSurah} 
+            style={[styles.navBtn, !hasNext && styles.navBtnDisabled]}
+            disabled={!hasNext}
+          >
+            <Ionicons name="chevron-forward" size={26} color="#FFF" />
+          </TouchableOpacity>
+        </View>
+        
         <View style={styles.headerTitleBox}>
           <Text style={styles.surahName}>سورة {surahData?.name}</Text>
           {savedAyah && (
@@ -250,6 +304,7 @@ export default function SurahScreen() {
             </TouchableOpacity>
           )}
         </View>
+        
         <View style={styles.headerIcons}>
             <TouchableOpacity onPress={() => setIsReaderMode(!isReaderMode)} style={[styles.headerBtn, isReaderMode && {backgroundColor: '#FFF'}]}>
                 <Ionicons name="book-outline" size={20} color={isReaderMode ? "#11998e" : "#FFF"} />
@@ -269,7 +324,7 @@ export default function SurahScreen() {
               <View style={styles.speedBox}>
                   <TouchableOpacity onPress={() => setScrollSpeed(Math.max(1, scrollSpeed-1))} style={[styles.speedBtn, theme.bg]}><Text style={styles.speedColor}>-</Text></TouchableOpacity>
                   <Text style={[styles.speedText, theme.text]}>{scrollSpeed}</Text>
-                  <TouchableOpacity onPress={() => setScrollSpeed(Math.min(5, scrollSpeed+1))} style={[styles.speedBtn, theme.bg]}><Text style={styles.speedColor}>+</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => setScrollSpeed(Math.min(10, scrollSpeed+1))} style={[styles.speedBtn, theme.bg]}><Text style={styles.speedColor}>+</Text></TouchableOpacity>
               </View>
           </View>
       )}
@@ -397,17 +452,33 @@ export default function SurahScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 }, loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 15, height: 110, paddingTop: 25, borderBottomLeftRadius: 35, borderBottomRightRadius: 35, elevation: 12 },
+  
+  // ✅ رأس مع أزرار التنقل
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, height: 120, paddingTop: 25, borderBottomLeftRadius: 35, borderBottomRightRadius: 35, elevation: 12 },
+  
+  // ✅ أزرار التنقل بين السور
+  navButtonsContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  navBtn: { width: 42, height: 42, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  navBtnDisabled: { opacity: 0.4 },
+  surahNumber: { color: '#FFF', fontSize: 14, fontWeight: 'bold', marginHorizontal: 8, backgroundColor: 'rgba(0,0,0,0.2)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
+  
   headerBtn: { width: 42, height: 42, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  headerTitleBox: { flex: 1, alignItems: 'center' }, headerIcons: { flexDirection: 'row', gap: 12 },
-  surahName: { fontSize: 22, fontWeight: 'bold', color: '#FFF' },
+  headerTitleBox: { flex: 1, alignItems: 'center', marginHorizontal: 10 }, 
+  headerIcons: { flexDirection: 'row', gap: 12 },
+  surahName: { fontSize: 20, fontWeight: 'bold', color: '#FFF' },
   bookmarkBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 10, marginTop: 6 },
   bookmarkBadgeText: { color: '#FFD700', fontSize: 12, fontWeight: 'bold' },
+  
+  // ✅ شريط التمرير التلقائي
   scrollPanel: { flexDirection: 'row-reverse', alignItems: 'center', padding: 12, marginHorizontal: 20, borderRadius: 20, marginTop: 15, elevation: 5, justifyContent: 'space-between' },
-  panelText: { fontSize: 15, fontWeight: 'bold' }, playScrollBtn: { backgroundColor: '#11998e', padding: 12, borderRadius: 14 },
-  speedBox: { flexDirection: 'row', alignItems: 'center', gap: 15 }, speedText: { fontSize: 14, fontWeight: 'bold' },
+  panelText: { fontSize: 15, fontWeight: 'bold' }, 
+  playScrollBtn: { backgroundColor: '#11998e', padding: 12, borderRadius: 14 },
+  speedBox: { flexDirection: 'row', alignItems: 'center', gap: 15 }, 
+  speedText: { fontSize: 14, fontWeight: 'bold' },
   speedBtn: { width: 32, height: 32, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#DDD' },
-  speedColor: { color: '#11998e', fontWeight: 'bold', fontSize: 18 }, textContainer: { padding: 15 },
+  speedColor: { color: '#11998e', fontWeight: 'bold', fontSize: 18 }, 
+  
+  textContainer: { padding: 15 },
   basmala: { fontSize: 28, textAlign: 'center', marginVertical: 25, fontWeight: 'bold' },
   ayahCard: { padding: 22, borderRadius: 25, marginBottom: 18, elevation: 4 },
   savedAyah: { borderLeftWidth: 6, borderLeftColor: '#FFD700', backgroundColor: 'rgba(255, 215, 0, 0.06)' },
@@ -415,12 +486,16 @@ const styles = StyleSheet.create({
   ayahBadge: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(17,153,142,0.1)', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#11998e' },
   ayahBadgeText: { fontSize: 15, fontWeight: 'bold', color: '#11998e' },
   ayahText: { fontSize: 26, lineHeight: 52, textAlign: 'right', fontWeight: 'bold' },
+  
   playerBar: { position: 'absolute', bottom: 25, left: 20, right: 20, height: 85, borderRadius: 42, flexDirection: 'row-reverse', alignItems: 'center', paddingHorizontal: 15, elevation: 20 },
   playerInfo: { flex: 1, paddingRight: 15, alignItems: 'flex-end' }, playerSheikh: { fontSize: 16, fontWeight: 'bold' }, playerSurah: { fontSize: 12, color: '#11998e', fontWeight: 'bold', marginTop: 4 },
   playBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#11998e', justifyContent: 'center', alignItems: 'center' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }, modalCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center' },
+  
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }, 
+  modalCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center' },
   modalContent: { width: '100%', height: height * 0.85, borderTopLeftRadius: 40, borderTopRightRadius: 40, padding: 25 },
-  modalHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }, modalTitle: { fontSize: 19, fontWeight: 'bold' },
+  modalHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }, 
+  modalTitle: { fontSize: 19, fontWeight: 'bold' },
   
   // شريط البحث في المودال
   searchBox: { 
@@ -453,7 +528,8 @@ const styles = StyleSheet.create({
   tafsirBox: { width: '88%', maxHeight: '70%', borderRadius: 35, padding: 25, elevation: 25 },
   tafsirHeader: { fontSize: 20, fontWeight: 'bold', color: '#11998e', textAlign: 'center', borderBottomWidth: 1, borderBottomColor: '#EEE', paddingBottom: 15 },
   tafsirText: { fontSize: 20, lineHeight: 38, textAlign: 'right', marginTop: 10 },
-  closeTafsirBtn: { backgroundColor: '#11998e', padding: 15, borderRadius: 20, marginTop: 20 }, closeTafsirTxt: { color: '#FFF', textAlign: 'center', fontWeight: 'bold', fontSize: 17 }
+  closeTafsirBtn: { backgroundColor: '#11998e', padding: 15, borderRadius: 20, marginTop: 20 }, 
+  closeTafsirTxt: { color: '#FFF', textAlign: 'center', fontWeight: 'bold', fontSize: 17 }
 });
 
 const lightStyles = { bg: { backgroundColor: '#F4F7F6' }, card: { backgroundColor: '#FFF' }, text: { color: '#2C3E50' }, player: { backgroundColor: '#FFF' }, modal: { backgroundColor: '#FFF' }, border: { borderBottomColor: '#EEE' } };
