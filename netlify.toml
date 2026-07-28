@@ -1,0 +1,10 @@
+# Netlify configuration for Expo web deployment
+[build]
+  command = "npx expo export --platform web"
+  publish = "dist"
+
+# Redirect all traffic to index.html for client-side routing
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

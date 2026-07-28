@@ -21,7 +21,6 @@
         "backgroundColor": "#0f172a"
       },
       "package": "com.hussein.yaqeen",
-      "versionCode": 3,
       "permissions": [
         "WAKE_LOCK",
         "FOREGROUND_SERVICE",
@@ -44,8 +43,7 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#11998e",
-          "sounds": ["./assets/adhan.mp3"]
+          "color": "#11998e"
         }
       ],
       [

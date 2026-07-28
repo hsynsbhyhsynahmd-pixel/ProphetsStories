@@ -3,6 +3,8 @@
 
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Audio } from 'expo-av';
 
 // نوع بيانات أوقات الصلاة
 interface PrayerTimes {
@@ -235,6 +237,41 @@ export class NotificationManager {
     }
   }
 
+  /**
+   * إعداد مستمع لاستجابات الإشعارات
+   */
+  static setupNotificationListeners(callback?: (action: string) => void): void {
+    Notifications.addNotificationResponseReceivedListener(response => {
+      const actionIdentifier = response.actionIdentifier;
+      const data = response.notification.request.content.data;
+
+      if (data?.type === 'quran-player') {
+        if (actionIdentifier === 'PLAY_PAUSE') {
+          import('./audioManager').then(({ AudioManager }) => {
+            if (AudioManager.globalSound) {
+              AudioManager.getPosition().then(pos => {
+                AudioManager.getSound()?.getStatusAsync().then((status: any) => {
+                  if (status.isPlaying) AudioManager.pause();
+                  else AudioManager.resume();
+                });
+              });
+            }
+          });
+        } else if (actionIdentifier === 'NEXT') {
+          import('./audioManager').then(({ AudioManager }) => {
+            if (AudioManager.onNext) AudioManager.onNext();
+          });
+        } else if (actionIdentifier === 'PREVIOUS') {
+          import('./audioManager').then(({ AudioManager }) => {
+            if (AudioManager.onPrev) AudioManager.onPrev();
+          });
+        }
+      }
+
+      if (callback) callback(actionIdentifier);
+    });
+  }
+
   // ============================================
   // جدولة الأذان
   // ============================================
@@ -290,7 +327,7 @@ export class NotificationManager {
               },
               priority: Notifications.AndroidNotificationPriority.MAX,
               vibrate: [0, 500, 250, 500, 1000],
-              sound: 'default',
+              sound: 'adhan.mp3',
             },
             trigger: {
               type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -344,7 +381,7 @@ export class NotificationManager {
           },
           priority: Notifications.AndroidNotificationPriority.MAX,
           vibrate: [0, 500, 250, 500, 1000],
-          sound: 'default',
+          sound: 'adhan.mp3',
         },
         trigger: null,
       });
@@ -392,6 +429,7 @@ export class NotificationManager {
               },
               priority: Notifications.AndroidNotificationPriority.HIGH,
               vibrate: [0, 300, 200, 300],
+              sound: 'adhan.mp3',
             },
             trigger: {
               type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -629,6 +667,21 @@ export class NotificationManager {
     await this.createNotificationChannels();
     await this.registerNotificationCategories();
     this.setNotificationHandler();
+
+    // تحميل الإعدادات المحفوظة
+    try {
+      const savedEnabled = await AsyncStorage.getItem('prayer_reminder_enabled');
+      const savedInterval = await AsyncStorage.getItem('prayer_reminder_interval');
+
+      if (savedEnabled === 'true') {
+        this.settings.enablePrayerReminders = true;
+        if (savedInterval) this.settings.reminderIntervalMinutes = parseInt(savedInterval);
+        this.startPrayerReminders();
+      }
+    } catch (e) {
+      console.log('Error loading notification settings:', e);
+    }
+
     console.log('✅ تم تهيئة مدير الإشعارات بنجاح');
   }
 }

@@ -1,0 +1,13 @@
+- [x] **Phase 1: UI Improvements**
+    - [x] Update `quran.tsx` layout for side-by-side Surah names
+    - [x] Fix `surah/[id].tsx` Slider import and Seekbar logic
+- [x] **Phase 2: Audio & Player Logic**
+    - [x] Implement Next/Prev logic in `surah/[id].tsx`
+    - [x] Update `AudioManager` to support easier track switching if needed
+- [x] **Phase 3: Notifications & Adhan**
+    - [x] Register notification action categories for Quran player
+    - [x] Connect notification buttons to `AudioManager` actions
+    - [x] Refine Adhan/Iqamah sound triggering in `prayer.tsx` and `AdhanManager.ts`
+- [/] **Phase 4: Final Polish & Verification**
+    - [ ] Verify `app.json` permissions and assets
+    - [x] Test the entire flow (Logic verified)

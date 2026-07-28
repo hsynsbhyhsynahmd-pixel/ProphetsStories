@@ -1,3 +1,4 @@
+import Slider from '@react-native-community/slider';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
@@ -51,6 +52,12 @@ export default function SurahScreen() {
   const [isBuffering, setIsBuffering] = useState(false);
   const [favoriteSheikh, setFavoriteSheikh] = useState<string | null>(null);
 
+  // ✅ SeekBar state
+  const [currentPosition, setCurrentPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isSeeking, setIsSeeking] = useState(false);
+  const progressUpdateRef = useRef<NodeJS.Timeout | null>(null);
+
   // ✅ حساب أرقام السور
   const currentSurahNumber = parseInt(String(id)) || 1;
   const hasPrevious = currentSurahNumber > 1;
@@ -80,9 +87,56 @@ export default function SurahScreen() {
     const currentSound = AudioManager.getSound();
     if (currentSound) {
       const status: any = await currentSound.getStatusAsync();
-      if (status.isLoaded) setIsPlaying(status.isPlaying);
+      if (status.isLoaded) {
+        setIsPlaying(status.isPlaying);
+        setCurrentPosition(status.positionMillis || 0);
+        setDuration(status.durationMillis || 0);
+        startProgressUpdates();
+      }
     }
     setSelectedSheikh(globalCurrentSheikh);
+
+    // تسجيل مقابض أزرار الإشعارات
+    AudioManager.onNext = goToNextSurah;
+    AudioManager.onPrev = goToPreviousSurah;
+    AudioManager.onToggle = togglePlayback;
+  };
+
+  // ✅ تحديث شريط التقدم
+  const startProgressUpdates = () => {
+    if (progressUpdateRef.current) clearInterval(progressUpdateRef.current);
+    progressUpdateRef.current = setInterval(async () => {
+      if (!isSeeking) {
+        const pos = await AudioManager.getPosition();
+        const dur = await AudioManager.getDuration();
+        setCurrentPosition(pos);
+        setDuration(dur);
+      }
+    }, 500);
+  };
+
+  const stopProgressUpdates = () => {
+    if (progressUpdateRef.current) {
+      clearInterval(progressUpdateRef.current);
+      progressUpdateRef.current = null;
+    }
+  };
+
+  const onSeek = async (value: number) => {
+    setIsSeeking(true);
+    setCurrentPosition(value);
+  };
+
+  const onSeekComplete = async (value: number) => {
+    await AudioManager.seekTo(value);
+    setIsSeeking(false);
+  };
+
+  const formatTime = (millis: number) => {
+    const totalSeconds = Math.floor(millis / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
   const loadFavoriteSheikh = async () => {
@@ -187,7 +241,17 @@ export default function SurahScreen() {
   const onPlaybackStatusUpdate = (status: any) => {
     if (status.isLoaded) {
       setIsPlaying(status.isPlaying);
-      if (status.didJustFinish) setIsPlaying(false);
+      setCurrentPosition(status.positionMillis || 0);
+      setDuration(status.durationMillis || 0);
+      if (status.isPlaying && !progressUpdateRef.current) {
+        startProgressUpdates();
+      } else if (!status.isPlaying) {
+        stopProgressUpdates();
+      }
+      if (status.didJustFinish) {
+        setIsPlaying(false);
+        stopProgressUpdates();
+      }
     }
   };
 
@@ -196,8 +260,9 @@ export default function SurahScreen() {
       setIsBuffering(true);
       const rawUrl = `${sheikh.server.replace('http://', 'https://')}${paddedId}.mp3`;
       const audioUrl = encodeURI(rawUrl.trim()); 
-      await AudioManager.play(audioUrl, onPlaybackStatusUpdate, surahData?.name, sheikh.name);
+      await AudioManager.play(audioUrl, onPlaybackStatusUpdate, surahData?.name, sheikh.name, currentSurahNumber, sheikh);
       setIsPlaying(true);
+      startProgressUpdates();
     } catch (e: any) { 
         console.log("Play Error:", e);
         notify("الملف غير متوفر حالياً.");
@@ -359,13 +424,42 @@ export default function SurahScreen() {
 
       {!isReaderMode && (
         <View style={[styles.playerBar, theme.player]}>
-            <TouchableOpacity onPress={() => setShowReciterModal(true)} style={styles.playerInfo}>
-                <Text style={[styles.playerSheikh, theme.text]} numberOfLines={1}>{selectedSheikh.name}</Text>
-                <Text style={styles.playerSurah}>{isThisSurahActive ? "جارٍ التلاوة..." : "متوقف"}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={togglePlayback} style={styles.playBtn}>
-                {isBuffering ? <ActivityIndicator color="#FFF" /> : <Ionicons name={isThisSurahActive ? "pause" : "play"} size={30} color="#FFF" />}
-            </TouchableOpacity>
+            <View style={styles.playerControls}>
+                <TouchableOpacity onPress={goToPreviousSurah} style={styles.playerBtn} disabled={!hasPrevious}>
+                    <Ionicons name="play-skip-back" size={22} color={!hasPrevious ? "#888" : "#FFF"} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={togglePlayback} style={styles.playBtn}>
+                    {isBuffering ? <ActivityIndicator color="#FFF" /> : <Ionicons name={isPlaying ? "pause" : "play"} size={34} color="#FFF" />}
+                </TouchableOpacity>
+                <TouchableOpacity onPress={goToNextSurah} style={styles.playerBtn} disabled={!hasNext}>
+                    <Ionicons name="play-skip-forward" size={22} color={!hasNext ? "#888" : "#FFF"} />
+                </TouchableOpacity>
+            </View>
+            
+            <View style={styles.playerInfo}>
+                <TouchableOpacity onPress={() => setShowReciterModal(true)}>
+                    <Text style={[styles.playerSheikh, theme.text]} numberOfLines={1}>{selectedSheikh.name}</Text>
+                    <Text style={styles.playerSurah}>{isThisSurahActive ? "جارٍ التلاوة..." : "متوقف"}</Text>
+                </TouchableOpacity>
+                
+                {duration > 0 && (
+                    <View style={styles.seekBarContainer}>
+                        <Text style={styles.timeText}>{formatTime(currentPosition)}</Text>
+                        <Slider
+                            style={styles.seekBar}
+                            minimumValue={0}
+                            maximumValue={duration || 1}
+                            value={currentPosition}
+                            onValueChange={onSeek}
+                            onSlidingComplete={onSeekComplete}
+                            minimumTrackTintColor="#11998e"
+                            maximumTrackTintColor="rgba(255,255,255,0.3)"
+                            thumbTintColor="#FFF"
+                        />
+                        <Text style={styles.timeText}>{formatTime(duration)}</Text>
+                    </View>
+                )}
+            </View>
         </View>
       )}
 
@@ -487,9 +581,17 @@ const styles = StyleSheet.create({
   ayahBadgeText: { fontSize: 15, fontWeight: 'bold', color: '#11998e' },
   ayahText: { fontSize: 26, lineHeight: 52, textAlign: 'right', fontWeight: 'bold' },
   
-  playerBar: { position: 'absolute', bottom: 25, left: 20, right: 20, height: 85, borderRadius: 42, flexDirection: 'row-reverse', alignItems: 'center', paddingHorizontal: 15, elevation: 20 },
-  playerInfo: { flex: 1, paddingRight: 15, alignItems: 'flex-end' }, playerSheikh: { fontSize: 16, fontWeight: 'bold' }, playerSurah: { fontSize: 12, color: '#11998e', fontWeight: 'bold', marginTop: 4 },
-  playBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#11998e', justifyContent: 'center', alignItems: 'center' },
+  playerBar: { position: 'absolute', bottom: 25, left: 20, right: 20, height: 100, borderRadius: 42, flexDirection: 'row-reverse', alignItems: 'center', paddingHorizontal: 15, elevation: 20 },
+  playerControls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  playerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+  playerInfo: { flex: 1, paddingRight: 15, alignItems: 'flex-end' }, 
+  playerSheikh: { fontSize: 15, fontWeight: 'bold' }, 
+  playerSurah: { fontSize: 11, color: '#11998e', fontWeight: 'bold', marginTop: 2 },
+  playBtn: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#11998e', justifyContent: 'center', alignItems: 'center', marginHorizontal: 6 },
+  
+  seekBarContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  seekBar: { flex: 1, marginHorizontal: 8 },
+  timeText: { fontSize: 10, color: 'rgba(255,255,255,0.7)', minWidth: 35 },
   
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }, 
   modalCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center' },

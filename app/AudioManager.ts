@@ -7,8 +7,14 @@ export class AudioManager {
   static isProcessing: boolean = false;
   static currentSurahName: string = '';
   static currentSheikhName: string = '';
+  static currentSurahId: number = 0;
+  static currentSheikh: any = null;
   static isMuted: boolean = false;
   static savedPosition: number = 0;
+
+  static onNext?: () => void;
+  static onPrev?: () => void;
+  static onToggle?: () => void;
 
   static async stopAll() {
     if (this.globalSound) {
@@ -29,7 +35,7 @@ export class AudioManager {
     }
   }
 
-  static async play(url: string, onPlaybackStatusUpdate?: (status: any) => void, surahName?: string, sheikhName?: string) {
+  static async play(url: string, onPlaybackStatusUpdate?: (status: any) => void, surahName?: string, sheikhName?: string, surahId?: number, sheikh?: any) {
     if (this.isProcessing) {
       console.log("تم منع التداخل.. جاري تحميل ملف آخر بالفعل!");
       return null;
@@ -47,6 +53,8 @@ export class AudioManager {
         if (surahName && sheikhName) {
           this.currentSurahName = surahName;
           this.currentSheikhName = sheikhName;
+          this.currentSurahId = surahId || 0;
+          this.currentSheikh = sheikh || null;
           await NotificationManager.showQuranPlayerNotification(surahName, sheikhName, true);
         }
         this.isProcessing = false;
@@ -68,6 +76,8 @@ export class AudioManager {
       if (surahName && sheikhName) {
         this.currentSurahName = surahName;
         this.currentSheikhName = sheikhName;
+        this.currentSurahId = surahId || 0;
+        this.currentSheikh = sheikh || null;
         await NotificationManager.showQuranPlayerNotification(surahName, sheikhName, true);
       }
       

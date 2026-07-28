@@ -66,6 +66,26 @@ export default function SmartAdhanApp() {
         await NotificationManager.requestPermissions();
         await NotificationManager.createNotificationChannels();
 
+        // ✅ إضافة Listener للإشعارات - تشغيل الأذان عند ظهور الإشعار
+        const notificationListener = Notifications.addNotificationReceivedListener(async (notification) => {
+          const data = notification.request.content.data;
+          if (data?.type === 'adhan') {
+            // تشغيل صوت الأذان
+            const adhanSound = await Audio.Sound.createAsync(
+              selectedSheikhId === '1' ? LOCAL_LIBRARY[0].adhan : LOCAL_LIBRARY.find(s => s.id === selectedSheikhId)?.adhan || LOCAL_LIBRARY[0].adhan,
+              { shouldPlay: true, volume: volume }
+            );
+            
+            // تشغيل الإقامة بعد 15 دقيقة
+            setTimeout(async () => {
+              const iqamahSound = await Audio.Sound.createAsync(
+                selectedSheikhId === '1' ? DEFAULT_IQAMAH : LOCAL_LIBRARY.find(s => s.id === selectedSheikhId)?.iqamah || DEFAULT_IQAMAH,
+                { shouldPlay: true, volume: volume }
+              );
+            }, 15 * 60 * 1000);
+          }
+        });
+
         // تحميل الإعدادات المحفوظة
         const savedVolume = await AsyncStorage.getItem('adhan_volume');
         if (savedVolume) setVolume(parseFloat(savedVolume));
@@ -106,6 +126,15 @@ export default function SmartAdhanApp() {
         if (adhanSetting !== 'false') {
           await NotificationManager.scheduleAdhanNotifications(prayersData, city);
         }
+
+        // تفعيل تذكيرات الأذكار
+        if (reminderEnabled) {
+          NotificationManager.startPrayerReminders(reminderInterval);
+        }
+
+        return () => {
+          notificationListener.remove();
+        };
       } catch (error) {
         console.log("Location error", error);
       } finally {
