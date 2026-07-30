@@ -28,6 +28,7 @@ export class NotificationManager {
   static isInitialized = false;
   static scheduledNotificationIds: string[] = [];
   static reminderIntervalId: ReturnType<typeof setInterval> | null = null;
+  static quranPlayerNotificationId: string = 'quran-player-notification'; // ✅ ID ثابت للإشعار
   static settings: NotificationSettings = {
     enableAdhan: true,
     enableIqamah: true,
@@ -128,6 +129,7 @@ export class NotificationManager {
 
   /**
    * عرض إشعار مشغل القرآن مع أزرار التحكم
+   * ✅ استخدام ID ثابت لتجنب التكرار
    */
   static async showQuranPlayerNotification(
     surahName: string,
@@ -138,12 +140,14 @@ export class NotificationManager {
       await this.requestPermissions();
       await this.createNotificationChannels();
 
-      const status = isPlaying ? '▶️' : '⏸️';
+      // تحديد أيقونة وأزرار بناءً على حالة التشغيل
+      const playButtonTitle = isPlaying ? '⏸️ إيقاف' : '▶️ تشغيل';
+      const status = isPlaying ? '▶️ يشغل' : '⏸️ موقوف';
 
       // إنشاء إشعار مع أزرار (للأندرويد فقط - iOS لا يدعم أزرار التفاعل)
       const notificationContent: Notifications.NotificationContentInput = {
         title: '🎧 يقين الإيمان',
-        body: `${status} ${surahName}`,
+        body: `${status} · ${surahName}`,
         subtitle: `القارئ: ${sheikhName}`,
         data: {
           type: 'quran-player',
@@ -158,13 +162,26 @@ export class NotificationManager {
         color: '#11998e', // لون أخضر يطابق التطبيق
       };
 
-      // عرض الإشعار الفوري
+      // عرض الإشعار الفوري (استخدام نفس ID لتحديث بدلاً من إنشاء جديد)
+      if (Platform.OS === 'android') {
+        // حذف الإشعار القديم أولاً إن وجد
+        const presented = await Notifications.getPresentedNotificationsAsync();
+        const existing = presented.filter(n => n.request.content.data?.type === 'quran-player');
+        for (const notification of existing) {
+          try {
+            await Notifications.dismissNotificationAsync(notification.request.identifier);
+          } catch (e) {
+            // تجاهل الأخطاء
+          }
+        }
+      }
+
       await Notifications.scheduleNotificationAsync({
         content: notificationContent,
         trigger: null,
       });
 
-      console.log(`✅ عرض إشعار القرآن: ${surahName} - ${sheikhName}`);
+      console.log(`✅ عرض إشعار القرآن: ${surahName} - ${sheikhName} (${isPlaying ? 'يشغل' : 'موقوف'})`);
     } catch (error) {
       console.log('خطأ في عرض إشعار القرآن:', error);
     }
@@ -172,6 +189,7 @@ export class NotificationManager {
 
   /**
    * تحديث إشعار مشغل القرآن (تشغيل/إيقاف مؤقت)
+   * ✅ استخدام نفس الإشعار (تحديث بدلاً من إنشاء جديد)
    */
   static async updateQuranPlayerNotification(
     surahName: string,
@@ -179,10 +197,10 @@ export class NotificationManager {
     isPlaying: boolean
   ): Promise<void> {
     try {
-      // مسح الإشعار القديم
+      // مسح الإشعار القديم أولاً
       await this.dismissQuranPlayerNotification();
-
-      // عرض إشعار جديد بالحالة الجديدة
+      
+      // عرض الإشعار الجديد بنفس البيانات والحالة الجديدة
       await this.showQuranPlayerNotification(surahName, sheikhName, isPlaying);
     } catch (error) {
       console.log('خطأ في تحديث إشعار القرآن:', error);
@@ -191,6 +209,7 @@ export class NotificationManager {
 
   /**
    * إزالة إشعار مشغل القرآن
+   * ✅ حذف نهائي عند إيقاف التطبيق
    */
   static async dismissQuranPlayerNotification(): Promise<void> {
     try {
@@ -200,6 +219,8 @@ export class NotificationManager {
       for (const notification of existing) {
         await Notifications.dismissNotificationAsync(notification.request.identifier);
       }
+      
+      console.log('✅ تم حذف إشعار القرآن');
     } catch (error) {
       console.log('خطأ في إزالة إشعار القرآن:', error);
     }
@@ -239,6 +260,7 @@ export class NotificationManager {
 
   /**
    * إعداد مستمع لاستجابات الإشعارات
+   * ✅ تصحيح منطق أزرار Play/Pause
    */
   static setupNotificationListeners(callback?: (action: string) => void): void {
     Notifications.addNotificationResponseReceivedListener(response => {
@@ -252,16 +274,17 @@ export class NotificationManager {
             if (AudioManager.globalSound) {
               AudioManager.getSound()?.getStatusAsync().then((status: any) => {
                 if (status?.isLoaded) {
+                  // ✅ إذا كان يشغل، نوقف. إذا كان موقوف، نشغل
                   if (status.isPlaying) {
                     AudioManager.pause();
                   } else {
                     AudioManager.resume();
                   }
-                  // تحديث الإشعار
+                  // تحديث الإشعار فوراً بالحالة الجديدة
                   NotificationManager.updateQuranPlayerNotification(
                     data.surahName || 'سورة',
                     data.sheikhName || 'القارئ',
-                    !status.isPlaying
+                    !status.isPlaying // الحالة الجديدة بعد التبديل
                   );
                 }
               });

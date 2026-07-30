@@ -587,23 +587,23 @@ export default function SurahScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 }, loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   
-  // ✅ رأس مع أزرار التنقل
-  header: { paddingHorizontal: 12, paddingTop: 40, paddingBottom: 12, borderBottomLeftRadius: 35, borderBottomRightRadius: 35, elevation: 12 },
+  // ✅ رأس مع أزرار التنقل - محسّن
+  header: { paddingHorizontal: 16, paddingTop: 40, paddingBottom: 16, borderBottomLeftRadius: 35, borderBottomRightRadius: 35, elevation: 12 },
   
-  // ✅ أزرار التنقل بين السور
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' },
-  headerIconsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  navButtonsContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  navBtn: { width: 42, height: 42, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  navBtnDisabled: { opacity: 0.4 },
-  surahNumber: { color: '#FFF', fontSize: 14, fontWeight: 'bold', marginHorizontal: 8, backgroundColor: 'rgba(0,0,0,0.2)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
+  // ✅ أزرار التنقل بين السور - محسّنة
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 },
+  headerIconsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10 },
+  navButtonsContainer: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
+  navBtn: { width: 44, height: 44, backgroundColor: 'rgba(255,255,255,0.28)', borderRadius: 16, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  navBtnDisabled: { opacity: 0.3 },
+  surahNumber: { color: '#FFF', fontSize: 14, fontWeight: '700', marginHorizontal: 4, backgroundColor: 'rgba(0,0,0,0.2)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, textAlign: 'center', minWidth: 70 },
   
-  headerBtn: { width: 42, height: 42, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  headerTitleBox: { flex: 1, alignItems: 'center', marginHorizontal: 6 }, 
+  headerBtn: { width: 44, height: 44, backgroundColor: 'rgba(255,255,255,0.28)', borderRadius: 16, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  headerTitleBox: { flex: 1, alignItems: 'center', marginHorizontal: 8, justifyContent: 'center' }, 
   headerIcons: { flexDirection: 'row', gap: 12 },
-  surahName: { fontSize: 20, fontWeight: 'bold', color: '#FFF' },
-  bookmarkBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 10, marginTop: 6 },
-  bookmarkBadgeText: { color: '#FFD700', fontSize: 12, fontWeight: 'bold' },
+  surahName: { fontSize: 22, fontWeight: '700', color: '#FFF', textAlign: 'center' },
+  bookmarkBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, marginTop: 8 },
+  bookmarkBadgeText: { color: '#FFD700', fontSize: 12, fontWeight: '600' },
   
   // ✅ شريط التمرير التلقائي
   scrollPanel: { flexDirection: 'row-reverse', alignItems: 'center', padding: 12, marginHorizontal: 20, borderRadius: 20, marginTop: 15, elevation: 5, justifyContent: 'space-between' },

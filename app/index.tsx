@@ -142,7 +142,7 @@ function HomeContent() {
         userName: name,
         deviceType: Platform.OS === 'android' ? 'أندرويد 🤖' : 'آيفون 🍎',
         registrationTime: serverTimestamp(),
-        appVersion: '1.0.0'
+        appVersion: '11.11'
       });
     } catch (error) {
       console.log("Error saving to Firebase: ", error);
