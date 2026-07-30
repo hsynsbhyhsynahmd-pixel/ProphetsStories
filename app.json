@@ -35,7 +35,7 @@
                  "ios":  {
                              "supportsTablet":  true,
                              "bundleIdentifier":  "com.yaqeen.iman",
-                             "buildNumber":  "10",
+                             "buildNumber":  "11",
                              "infoPlist":  {
                                                "NSLocalNetworkUsageDescription":  "يحتاج تطبيق يقين الإيمان للوصول للشبكة المحلية لتوفير الخدمات بشكل أسرع.",
                                                "NSBonjourServiceTypes":  [
@@ -57,7 +57,7 @@
                                                       "backgroundColor":  "#0f172a"
                                                   },
                                  "package":  "com.yaqeen.iman",
-                                 "versionCode":  10,
+                                 "versionCode":  11,
                                  "minSdkVersion":  24,
                                  "targetSdkVersion":  34,
                                  "googlePlayServicesVersion":  "21.6.0",
