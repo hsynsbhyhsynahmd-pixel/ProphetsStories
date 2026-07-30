@@ -1,10 +1,9 @@
 // app/notificationManager.ts - مدير الإشعارات المتكامل للتطبيق
 // Compatible with Expo 52 + React 19
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Audio } from 'expo-av';
 
 // نوع بيانات أوقات الصلاة
 interface PrayerTimes {
@@ -156,6 +155,7 @@ export class NotificationManager {
         priority: Notifications.AndroidNotificationPriority.HIGH,
         categoryIdentifier: Platform.OS === 'android' ? 'QURAN_PLAYER' : undefined,
         vibrate: [0, 250, 250, 250],
+        color: '#11998e', // لون أخضر يطابق التطبيق
       };
 
       // عرض الإشعار الفوري
@@ -248,12 +248,22 @@ export class NotificationManager {
       if (data?.type === 'quran-player') {
         if (actionIdentifier === 'PLAY_PAUSE') {
           import('./audioManager').then(({ AudioManager }) => {
+            // تحقق من وجود صوت قبل التبديل
             if (AudioManager.globalSound) {
-              AudioManager.getPosition().then(pos => {
-                AudioManager.getSound()?.getStatusAsync().then((status: any) => {
-                  if (status.isPlaying) AudioManager.pause();
-                  else AudioManager.resume();
-                });
+              AudioManager.getSound()?.getStatusAsync().then((status: any) => {
+                if (status?.isLoaded) {
+                  if (status.isPlaying) {
+                    AudioManager.pause();
+                  } else {
+                    AudioManager.resume();
+                  }
+                  // تحديث الإشعار
+                  NotificationManager.updateQuranPlayerNotification(
+                    data.surahName || 'سورة',
+                    data.sheikhName || 'القارئ',
+                    !status.isPlaying
+                  );
+                }
               });
             }
           });
@@ -688,3 +698,4 @@ export class NotificationManager {
 
 // تصدير الأنواع للاستخدام في ملفات أخرى
 export type { NotificationSettings, PrayerTimes };
+

@@ -4,6 +4,8 @@ import { CalculationMethod, Coordinates, PrayerTimes } from 'adhan';
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,6 +33,7 @@ const LOCAL_LIBRARY = [
 ];
 
 export default function SmartAdhanApp() {
+  const router = useRouter();
   const [selectedSheikhId, setSelectedSheikhId] = useState<string>('1'); 
   const [prayers, setPrayers] = useState<any>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -70,18 +73,27 @@ export default function SmartAdhanApp() {
         const notificationListener = Notifications.addNotificationReceivedListener(async (notification) => {
           const data = notification.request.content.data;
           if (data?.type === 'adhan') {
-            // تشغيل صوت الأذان
-            const adhanSound = await Audio.Sound.createAsync(
-              selectedSheikhId === '1' ? LOCAL_LIBRARY[0].adhan : LOCAL_LIBRARY.find(s => s.id === selectedSheikhId)?.adhan || LOCAL_LIBRARY[0].adhan,
-              { shouldPlay: true, volume: volume }
-            );
+            // جلب الشيخ المحفوظ مباشرة من AsyncStorage عشان يكون محدث
+            const savedSheikhId = await AsyncStorage.getItem('selected_sheikh_id') || '1';
+            const sheikh = LOCAL_LIBRARY.find(s => s.id === savedSheikhId) || LOCAL_LIBRARY[0];
+            const savedVolume = parseFloat((await AsyncStorage.getItem('adhan_volume')) || '1');
+            
+            try {
+              await AudioManager.stopAll();
+              const { sound } = await Audio.Sound.createAsync(
+                sheikh.adhan,
+                { shouldPlay: true, volume: savedVolume }
+              );
+              AudioManager.globalSound = sound;
+            } catch (e) { console.log('خطأ في تشغيل الأذان من الإشعار:', e); }
             
             // تشغيل الإقامة بعد 15 دقيقة
             setTimeout(async () => {
-              const iqamahSound = await Audio.Sound.createAsync(
-                selectedSheikhId === '1' ? DEFAULT_IQAMAH : LOCAL_LIBRARY.find(s => s.id === selectedSheikhId)?.iqamah || DEFAULT_IQAMAH,
-                { shouldPlay: true, volume: volume }
-              );
+              try {
+                const iqFile = sheikh.iqamah || DEFAULT_IQAMAH;
+                const { sound: iqSound } = await Audio.Sound.createAsync(iqFile, { shouldPlay: true, volume: savedVolume });
+                AudioManager.globalSound = iqSound;
+              } catch (e) {}
             }, 15 * 60 * 1000);
           }
         });
@@ -89,6 +101,9 @@ export default function SmartAdhanApp() {
         // تحميل الإعدادات المحفوظة
         const savedVolume = await AsyncStorage.getItem('adhan_volume');
         if (savedVolume) setVolume(parseFloat(savedVolume));
+
+        const savedSheikhId = await AsyncStorage.getItem('selected_sheikh_id');
+        if (savedSheikhId) setSelectedSheikhId(savedSheikhId);
         
         const savedReminder = await AsyncStorage.getItem('prayer_reminder_enabled');
         if (savedReminder === 'true') {
@@ -357,6 +372,14 @@ export default function SmartAdhanApp() {
       <StatusBar barStyle="dark-content" />
       <LinearGradient colors={['#F5F7FA', '#E2E8F0']} style={styles.full}>
         <SafeAreaView style={{ flex: 1 }}>
+          {/* زرار الرجوع */}
+          <View style={styles.backButtonContainer}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+              <Ionicons name="arrow-forward" size={26} color="#007BFF" />
+              <Text style={styles.backButtonText}>رجوع</Text>
+            </TouchableOpacity>
+          </View>
+          
           <ScrollView showsVerticalScrollIndicator={false}>
             
             {/* 📊 شريط الإشعارات */}
@@ -463,7 +486,10 @@ export default function SmartAdhanApp() {
               <TouchableOpacity 
                 key={item.id} 
                 style={[styles.card, selectedSheikhId === item.id ? styles.selectedCard : null]}
-                onPress={() => setSelectedSheikhId(item.id)}
+                onPress={async () => {
+                  setSelectedSheikhId(item.id);
+                  await AsyncStorage.setItem('selected_sheikh_id', item.id);
+                }}
               >
                 <View style={styles.info}>
                   <Text style={[styles.sheikhName, selectedSheikhId === item.id ? {color: '#007BFF'} : null]}>
@@ -496,6 +522,11 @@ export default function SmartAdhanApp() {
 const styles = StyleSheet.create({
   container: { flex: 1 }, 
   full: { flex: 1 },
+  
+  // زرار الرجوع
+  backButtonContainer: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 5 },
+  backButton: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#FFF', paddingVertical: 10, paddingHorizontal: 15, borderRadius: 15, alignSelf: 'flex-start', elevation: 3 },
+  backButtonText: { color: '#007BFF', fontSize: 16, fontWeight: 'bold', marginRight: 8 },
   
   // 📊 شريط الإشعارات
   notificationBanner: {
@@ -618,4 +649,4 @@ const styles = StyleSheet.create({
 });
 
 // إضافة استيراد Notifications إذا لم يكن موجوداً
-import * as Notifications from 'expo-notifications';
+

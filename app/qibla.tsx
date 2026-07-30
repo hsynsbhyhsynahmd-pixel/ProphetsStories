@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, Dimensions, Image, Animated } from 'react-native';
-import * as Location from 'expo-location';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
+import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Location from 'expo-location';
+import { router } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Dimensions, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
 const KAABA_COORDS = { latitude: 21.4225, longitude: 39.8262 };
@@ -72,6 +74,13 @@ export default function QiblaScreen() {
     <View style={styles.container}>
       <LinearGradient colors={['#F9FBFC', '#E0F2F1']} style={styles.full}>
         <SafeAreaView style={styles.safe}>
+          {/* زرار الرجوع */}
+          <View style={styles.headerRow}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+              <Ionicons name="arrow-forward" size={28} color="#1A237E" />
+            </TouchableOpacity>
+          </View>
+          
           <Text style={styles.title}>القبلة المشرفة</Text>
           
           <View style={[styles.compassCard, isAligned && styles.activeCard]}>
@@ -97,7 +106,12 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   full: { flex: 1 },
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  safe: { flex: 1, alignItems: 'center', justifyContent: 'space-around' },
+  safe: { flex: 1, justifyContent: 'space-around' },
+  
+  // زرار الرجوع
+  headerRow: { width: '100%', paddingHorizontal: 20, paddingTop: 10, alignItems: 'flex-end' },
+  backBtn: { backgroundColor: 'rgba(255, 255, 255, 0.8)', padding: 10, borderRadius: 15, elevation: 3 },
+  
   title: { fontSize: 28, fontWeight: 'bold', color: '#1A237E' },
   compassCard: { width: width * 0.85, height: width * 0.85, borderRadius: width, backgroundColor: '#FFF', elevation: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 8, borderColor: '#ECEFF1' },
   activeCard: { borderColor: '#A5D6A7' },

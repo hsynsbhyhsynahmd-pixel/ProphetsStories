@@ -1,12 +1,12 @@
 // app/quran.tsx
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, StatusBar, TextInput, ActivityIndicator, Dimensions } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Dimensions, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 60) / 2;
@@ -76,15 +76,17 @@ export default function QuranIndexScreen() {
             <TouchableOpacity 
               key={surah.number} 
               activeOpacity={0.8} 
-              onPress={() => router.push(`/surah/${surah.number}`)} 
+              onPress={() => router.push(`/surah/${surah.number}` as any)} 
               style={styles.surahCard}
             >
-              <View style={styles.surahNumberBox}>
-                <Text style={styles.surahNumberText}>{surah.number}</Text>
-              </View>
-              <View style={styles.surahNameContainer}>
-                <Text style={styles.surahName}>{surah.name}</Text>
-                <Text style={styles.surahEnglish}>{surah.englishName}</Text>
+              <View style={styles.cardTopRow}>
+                <View style={styles.surahNumberBox}>
+                  <Text style={styles.surahNumberText}>{surah.number}</Text>
+                </View>
+                <View style={styles.surahNameContainer}>
+                  <Text style={styles.surahName}>{surah.name}</Text>
+                  <Text style={styles.surahEnglish}>{surah.englishName}</Text>
+                </View>
               </View>
               <View style={styles.divider} />
               <View style={styles.surahDetails}>
@@ -143,42 +145,46 @@ const styles = StyleSheet.create({
   surahCard: { 
     width: CARD_WIDTH,
     backgroundColor: '#FFF', 
-    padding: 15, 
+    padding: 14, 
     borderRadius: 20, 
     marginBottom: 15, 
     elevation: 4, 
     borderWidth: 1, 
     borderColor: '#E8F5E9',
-    alignItems: 'center'
+  },
+  cardTopRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 8,
   },
   surahNumberBox: { 
-    width: 50, 
-    height: 50, 
-    borderRadius: 25, 
+    width: 44, 
+    height: 44, 
+    borderRadius: 22, 
     backgroundColor: '#E8F5E9', 
     justifyContent: 'center', 
     alignItems: 'center', 
     borderWidth: 2, 
     borderColor: '#11998e',
-    marginBottom: 10
   },
-  surahNumberText: { fontSize: 18, fontWeight: 'bold', color: '#11998e' },
+  surahNumberText: { fontSize: 16, fontWeight: 'bold', color: '#11998e' },
   surahNameContainer: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
+    flex: 1,
+    alignItems: 'flex-end',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 5,
-    width: '100%'
   },
   surahName: {
     fontSize: 17,
     fontWeight: 'bold', 
     color: '#2C3E50', 
+    textAlign: 'right',
   },
   surahEnglish: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#7F8C8D',
+    textAlign: 'right',
+    marginTop: 2,
   },
   divider: {
     width: '80%',

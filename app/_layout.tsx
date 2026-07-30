@@ -1,11 +1,52 @@
+import { FontAwesome5, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
+import * as Notifications from 'expo-notifications';
+import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { I18nManager } from 'react-native';
-import { Stack, SplashScreen } from 'expo-router';
-import { useFonts } from 'expo-font';
-import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
 import { NotificationManager } from './notificationManager';
 
 SplashScreen.preventAutoHideAsync();
+
+// ✅ إشعارات الأذكار اليومية
+const AZKAR_REMINDERS = [
+  { hour: 5,  minute: 30, body: 'أذكار الصباح 🌅 — اللهم بك أصبحنا وبك أمسينا' },
+  { hour: 17, minute: 0,  body: 'أذكار المساء 🌇 — اللهم بك أمسينا وبك أصبحنا' },
+  { hour: 12, minute: 0,  body: '🤲 تذكير — سبحان الله وبحمده سبحان الله العظيم' },
+  { hour: 21, minute: 0,  body: '🌙 أذكار النوم — باسمك اللهم أموت وأحيا' },
+];
+
+async function scheduleAzkarNotifications() {
+  try {
+    // إلغاء الإشعارات القديمة للأذكار فقط
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const n of scheduled) {
+      if (n.content.data?.type === 'azkar') {
+        await Notifications.cancelScheduledNotificationAsync(n.identifier);
+      }
+    }
+    // جدولة إشعارات جديدة
+    for (const reminder of AZKAR_REMINDERS) {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: '📿 تذكير بالأذكار',
+          body: reminder.body,
+          data: { type: 'azkar' },
+          sound: 'default',
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: reminder.hour,
+          minute: reminder.minute,
+          channelId: 'prayer-reminders',
+        },
+      });
+    }
+    console.log('✅ تم جدولة إشعارات الأذكار');
+  } catch (e) {
+    console.log('خطأ في جدولة الأذكار:', e);
+  }
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -21,6 +62,9 @@ export default function RootLayout() {
     // تهيئة الإشعارات
     NotificationManager.initialize();
     NotificationManager.setupNotificationListeners();
+
+    // ✅ جدولة إشعارات أذكار يومية
+    scheduleAzkarNotifications();
 
     // أول ما الخطوط تحمل أو لو حصل "أي" خطأ، افتح الشاشة فوراً
     if (loaded || error) {
