@@ -7,7 +7,6 @@
                  "icon":  "./assets/icon.png",
                  "userInterfaceStyle":  "automatic",
                  "description":  "تطبيق إسلامي متكامل يوفر تلاوة القرآن الكريم بجودة عالية، مواقيت الصلاة الدقيقة، مكتبة شاملة من الأذكار والأدعية المأثورة، وأسانيد وشروحات علمية. يدعم البحث المتقدم والتلاوة بصوت القارئ المختار.",
-                 "supportsRTL":  true,
                  "runtimeVersion":  {
                                         "policy":  "appVersion"
                                     },
@@ -58,10 +57,6 @@
                                                   },
                                  "package":  "com.yaqeen.iman",
                                  "versionCode":  11,
-                                 "minSdkVersion":  24,
-                                 "targetSdkVersion":  34,
-                                 "googlePlayServicesVersion":  "21.6.0",
-                                 "usesCleartextTraffic":  false,
                                  "permissions":  [
                                                      "android.permission.WAKE_LOCK",
                                                      "android.permission.FOREGROUND_SERVICE",
