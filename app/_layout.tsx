@@ -1,10 +1,18 @@
 import { FontAwesome5, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
-import * as Notifications from 'expo-notifications';
 import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { I18nManager } from 'react-native';
 import { NotificationManager } from './notificationManager';
+
+let Notifications: any = null;
+
+// محاولة استيراد Notifications - قد يفشل في Expo Go
+try {
+  Notifications = require('expo-notifications');
+} catch (e) {
+  console.warn('⚠️ expo-notifications غير متوفر في Expo Go - استخدم Development Build');
+}
 
 SplashScreen.preventAutoHideAsync();
 
@@ -17,6 +25,11 @@ const AZKAR_REMINDERS = [
 ];
 
 async function scheduleAzkarNotifications() {
+  if (!Notifications) {
+    console.log('⏭️ تخطي جدولة الإشعارات - غير متاح في هذه البيئة');
+    return;
+  }
+
   try {
     // إلغاء الإشعارات القديمة للأذكار فقط
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
@@ -44,7 +57,7 @@ async function scheduleAzkarNotifications() {
     }
     console.log('✅ تم جدولة إشعارات الأذكار');
   } catch (e) {
-    console.log('خطأ في جدولة الأذكار:', e);
+    console.log('⚠️ خطأ في جدولة الأذكار (قد يكون متوقعاً في Expo Go):', e);
   }
 }
 
@@ -60,8 +73,12 @@ export default function RootLayout() {
     I18nManager.forceRTL(true);
 
     // تهيئة الإشعارات
-    NotificationManager.initialize();
-    NotificationManager.setupNotificationListeners();
+    try {
+      NotificationManager.initialize();
+      NotificationManager.setupNotificationListeners();
+    } catch (e) {
+      console.warn('⚠️ NotificationManager - قد يحتاج Development Build');
+    }
 
     // ✅ جدولة إشعارات أذكار يومية
     scheduleAzkarNotifications();
@@ -76,6 +93,7 @@ export default function RootLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="prayer" />
+      <Stack.Screen name="tribute" />
     </Stack>
   );
 }

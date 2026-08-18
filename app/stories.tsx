@@ -1,13 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, FlatList, StatusBar, ActivityIndicator } from 'react-native';
-import { Audio } from 'expo-av';
-import { useVideoPlayer, VideoView } from 'expo-video'; 
 import { Ionicons } from '@expo/vector-icons';
+import { Audio } from 'expo-av';
 import { router } from 'expo-router';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { STORIES_DATA } from './storiesData';
 import { AudioManager } from './audioManager';
+import { audioProtectionManager } from './audioProtection';
+import { STORIES_DATA } from './storiesData';
 
 export default function StoriesScreen() {
   const [activeVideoUrl, setActiveVideoUrl] = useState<string | null>(null);
@@ -19,6 +20,12 @@ export default function StoriesScreen() {
       staysActiveInBackground: false,
       shouldDuckAndroid: true,
     });
+
+    // تنظيف الصوت عند مغادرة الشاشة
+    return () => {
+      audioProtectionManager.stopAllAudio();
+      AudioNotificationManager.dismissAudioNotification();
+    };
   }, []);
 
   // 🚀 إعداد مشغل الفيديو مع مراقبة حالة التحميل
@@ -40,12 +47,29 @@ export default function StoriesScreen() {
 
   const playVideo = async (url: string) => {
     await AudioManager.stopAll();
-    setIsBuffering(true); // ابدأ التحميل فوراً عند الضغط
+    audioProtectionManager.stopAllAudio();
+    audioProtectionManager.startPlaying('stories');
+    setIsBuffering(true);
     setActiveVideoUrl(url);
+
+    // عرض إشعار التشغيل الصوتي
+    const storyTitle = STORIES_DATA.find(s => s.url === url)?.title || 'قصة';
+    const storyIndex = STORIES_DATA.findIndex(s => s.url === url);
+    
+    await AudioNotificationManager.showAudioNotification({
+      audioType: 'stories',
+      title: storyTitle,
+      sheikh: 'قصص الأنبياء',
+      isPlaying: true,
+      currentIndex: storyIndex >= 0 ? storyIndex : 0,
+      totalItems: STORIES_DATA.length
+    });
   };
 
   const closeVideo = () => {
     if (player) player.pause();
+    audioProtectionManager.stopAllAudio();
+    AudioNotificationManager.dismissAudioNotification();
     setActiveVideoUrl(null);
     setIsBuffering(false);
   };
@@ -55,7 +79,10 @@ export default function StoriesScreen() {
       <StatusBar barStyle="light-content" />
       
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={() => {
+          audioProtectionManager.stopAllAudio();
+          router.back();
+        }}>
           <Ionicons name="arrow-forward" size={30} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>قصص الأنبياء (فيديو)</Text>

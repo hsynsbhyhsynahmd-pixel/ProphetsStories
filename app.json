@@ -1,89 +1,87 @@
 {
-    "expo":  {
-                 "name":  "يقين الإيمان",
-                 "slug":  "yaqeen-iman",
-                 "version":  "11.11",
-                 "orientation":  "portrait",
-                 "icon":  "./assets/icon.png",
-                 "userInterfaceStyle":  "automatic",
-                 "description":  "تطبيق إسلامي متكامل يوفر تلاوة القرآن الكريم بجودة عالية، مواقيت الصلاة الدقيقة، مكتبة شاملة من الأذكار والأدعية المأثورة، وأسانيد وشروحات علمية. يدعم البحث المتقدم والتلاوة بصوت القارئ المختار.",
-                 "runtimeVersion":  {
-                                        "policy":  "appVersion"
-                                    },
-                 "plugins":  [
-                                 "expo-router",
-                                 [
-                                     "expo-notifications",
-                                     {
-                                         "icon":  "./assets/icon.png",
-                                         "color":  "#11998e"
-                                     }
-                                 ],
-                                 [
-                                     "expo-location",
-                                     {
-                                         "locationAlwaysAndWhenInUsePermission":  "يحتاج التطبيق للموقع لحساب مواقيت الصلاة بدقة."
-                                     }
-                                 ]
-                             ],
-                 "splash":  {
-                                "image":  "./assets/splash.png",
-                                "resizeMode":  "cover",
-                                "backgroundColor":  "#0f172a"
-                            },
-                 "ios":  {
-                             "supportsTablet":  true,
-                             "bundleIdentifier":  "com.yaqeen.iman",
-                             "buildNumber":  "11",
-                             "infoPlist":  {
-                                               "NSLocalNetworkUsageDescription":  "يحتاج تطبيق يقين الإيمان للوصول للشبكة المحلية لتوفير الخدمات بشكل أسرع.",
-                                               "NSBonjourServiceTypes":  [
-                                                                             "_http._tcp"
-                                                                         ],
-                                               "NSLocationWhenInUseUsageDescription":  "يستخدم التطبيق موقعك لحساب مواقيت الصلاة الدقيقة لمنطقتك.",
-                                               "NSLocationAlwaysAndWhenInUseUsageDescription":  "يستخدم التطبيق موقعك لحساب مواقيت الصلاة الدقيقة.",
-                                               "NSMicrophoneUsageDescription":  "يستخدم التطبيق الميكروفون لميزات تسجيل الصوت المستقبلية.",
-                                               "NSNotificationPermissionReason":  "يرسل التطبيق إخطارات لمواقيت الصلاة والأذكار اليومية.",
-                                               "UIRequiredDeviceCapabilities":  [
-                                                                                    "location-services",
-                                                                                    "microphone"
-                                                                                ]
-                                           }
-                         },
-                 "android":  {
-                                 "adaptiveIcon":  {
-                                                      "foregroundImage":  "./assets/icon.png",
-                                                      "backgroundColor":  "#0f172a"
-                                                  },
-                                 "package":  "com.yaqeen.iman",
-                                 "versionCode":  11,
-                                 "permissions":  [
-                                                     "android.permission.WAKE_LOCK",
-                                                     "android.permission.FOREGROUND_SERVICE",
-                                                     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-                                                     "android.permission.POST_NOTIFICATIONS",
-                                                     "android.permission.RECEIVE_BOOT_COMPLETED",
-                                                     "android.permission.VIBRATE",
-                                                     "android.permission.ACCESS_NOTIFICATION_POLICY",
-                                                     "android.permission.SCHEDULE_EXACT_ALARM",
-                                                     "android.permission.ACCESS_FINE_LOCATION",
-                                                     "android.permission.ACCESS_COARSE_LOCATION",
-                                                     "android.permission.INTERNET",
-                                                     "android.permission.ACCESS_NETWORK_STATE",
-                                                     "android.permission.RECORD_AUDIO"
-                                                 ]
-                             },
-                 "web":  {
-                             "favicon":  "./assets/icon.png"
-                         },
-                 "scheme":  "yaqeen",
-                 "extra":  {
-                               "router":  {
-
-                                          },
-                               "eas":  {
-                                           "projectId":  "deec75ae-b647-46ce-853d-0ba3b3b720c9"
-                                       }
-                           }
-             }
+  "expo": {
+    "name": "يقين الإيمان",
+    "slug": "yaqeen-iman",
+    "version": "1.0.5",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "description": "تطبيق إسلامي متكامل يوفر تلاوة القرآن الكريم بجودة عالية، مواقيت الصلاة الدقيقة، مكتبة شاملة من الأذكار والأدعية المأثورة، وأسانيد وشروحات علمية. يدعم البحث المتقدم والتلاوة بصوت القارئ المختار.",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#D4AF37"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "يحتاج التطبيق للموقع لحساب مواقيت الصلاة بدقة."
+        }
+      ],
+      "expo-build-properties"
+    ],
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#0A0A0A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.yaqeen.iman",
+      "buildNumber": "5",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "يحتاج تطبيق يقين الإيمان للوصول للشبكة المحلية لتوفير الخدمات بشكل أسرع.",
+        "NSBonjourServiceTypes": [
+          "_http._tcp"
+        ],
+        "NSLocationWhenInUseUsageDescription": "يستخدم التطبيق موقعك لحساب مواقيت الصلاة الدقيقة لمنطقتك.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "يستخدم التطبيق موقعك لحساب مواقيت الصلاة الدقيقة.",
+        "NSMicrophoneUsageDescription": "يستخدم التطبيق الميكروفون لميزات تسجيل الصوت المستقبلية.",
+        "NSNotificationPermissionReason": "يرسل التطبيق إخطارات لمواقيت الصلاة والأذكار اليومية.",
+        "UIRequiredDeviceCapabilities": [
+          "location-services",
+          "microphone"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#1A1F28"
+      },
+      "package": "com.yaqeen.iman",
+      "permissions": [
+        "android.permission.WAKE_LOCK",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE",
+        "android.permission.ACCESS_NOTIFICATION_POLICY",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+    "scheme": "yaqeen",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "deec75ae-b647-46ce-853d-0ba3b3b720c9"
+      }
+    }
+  }
 }

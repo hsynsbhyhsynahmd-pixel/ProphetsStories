@@ -1,10 +1,11 @@
-import React, { useState, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, FlatList, Dimensions, ActivityIndicator } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { ResizeMode, Video } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Dimensions, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { audioProtectionManager } from './audioProtection';
 
 const { width } = Dimensions.get('window');
 
@@ -34,9 +35,30 @@ export default function AudioStoriesScreen() {
   const videoRef = useRef<Video>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const playStory = (item: any) => {
+  // تنظيف الصوت عند مغادرة الشاشة
+  useEffect(() => {
+    return () => {
+      audioProtectionManager.stopAllAudio();
+      AudioNotificationManager.dismissAudioNotification();
+    };
+  }, []);
+
+  const playStory = async (item: any) => {
+    // تشغيل الفيديو يعني إيقاف جميع الأصوات الأخرى
+    audioProtectionManager.stopAllAudio();
+    audioProtectionManager.startPlaying('audio');
     setCurrentVideo(item);
     setIsLoading(true);
+
+    // عرض إشعار التشغيل الصوتي
+    await AudioNotificationManager.showAudioNotification({
+      audioType: 'audio',
+      title: item.title,
+      sheikh: 'قصص صوتية',
+      isPlaying: true,
+      currentIndex: PROPHET_STORIES.indexOf(item),
+      totalItems: PROPHET_STORIES.length
+    });
   };
 
   return (
@@ -45,7 +67,10 @@ export default function AudioStoriesScreen() {
         
         {/* 🌟 الهيدر */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => {
+            audioProtectionManager.stopAllAudio();
+            router.back();
+          }} style={styles.backBtn}>
             <Ionicons name="arrow-forward" size={24} color="#FFF" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>قصص الأنبياء (فيديو)</Text>

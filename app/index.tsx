@@ -3,7 +3,7 @@ import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 import { useRouter } from 'expo-router';
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { addDoc, collection, getFirestore, serverTimestamp } from "firebase/firestore";
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, I18nManager, Image, ImageBackground, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { CopilotProvider, CopilotStep, useCopilot, walkthroughable } from 'react-native-copilot';
 import { NotificationManager } from './notificationManager';
@@ -49,6 +49,7 @@ const APP_SECTIONS = [
   { id: 'quiz', icon: '🎯', title: 'أسئلة وألعاب', desc: 'اختبر معلوماتك الإسلامية بطريقة ممتعة.' },
   { id: 'recovery', icon: '🌱', title: 'طريق التعافي', desc: 'خطوات إيمانية للتخلص من العادات السيئة.' },
   { id: 'advice', icon: '💡', title: 'كنز النصائح', desc: 'نصائح غالية تفيدك في حياتك ودينك.' },
+  { id: 'tribute', icon: '🕊️', title: 'صدقة جارية', desc: 'هذا التطبيق صدقة جارية عن المرحوم أحمد صبحي حسين رحمه الله.' },
 ];
 
 function HomeContent() {

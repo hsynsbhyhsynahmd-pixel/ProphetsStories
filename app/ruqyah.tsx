@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, FlatList, Image, ScrollView, ActivityIndicator, Alert } from 'react-native';
-import { Audio } from 'expo-av';
-import Slider from '@react-native-community/slider';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import Slider from '@react-native-community/slider';
+import { Audio } from 'expo-av';
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { RUQYAH_TEXT, RUQYAH_AUDIO } from './ruqyahData';
 import { AudioManager } from './audioManager';
+import { audioProtectionManager } from './audioProtection';
+import { RUQYAH_AUDIO, RUQYAH_TEXT } from './ruqyahData';
 
 export default function RuqyahScreen() {
   const [activeTab, setActiveTab] = useState<'audio' | 'text'>('audio');
@@ -22,11 +23,32 @@ export default function RuqyahScreen() {
       shouldDuckAndroid: true,
       playThroughEarpieceAndroid: false,
     });
+
+    // إعداد مستمعي الإشعارات
+    const unsubscribe = AudioNotificationManager.setupAudioNotificationListeners({
+      onNext: handleNext,
+      onPrevious: handlePrev,
+      onTogglePlayPause: togglePlayPause,
+      onDismiss: () => AudioManager.stopAll()
+    });
+
+    // تنظيف عند مغادرة الصفحة
+    return () => {
+      audioProtectionManager.stopAllAudio();
+      AudioNotificationManager.dismissAudioNotification();
+      unsubscribe?.();
+    };
   }, []);
 
   const getSafeUrl = (url: string) => encodeURI(url);
 
   async function playAudio(index: number) {
+    // التحقق من إمكانية التشغيل
+    if (!audioProtectionManager.canPlayAudio('ruqyah')) {
+      Alert.alert('تنبيه', 'لا يمكن تشغيل صوتين في نفس الوقت');
+      return;
+    }
+
     if (currentIndex === index && AudioManager.globalSound) {
         setViewMode('player');
         return;
@@ -38,13 +60,28 @@ export default function RuqyahScreen() {
       
       const audioUrl = getSafeUrl(RUQYAH_AUDIO[index].url);
       
+      // بدء التشغيل والحماية
+      audioProtectionManager.startPlaying('ruqyah');
+      
       // التشغيل عن طريق العسكري مباشرة
       await AudioManager.play(audioUrl, (s) => setStatus(s));
+
+      // عرض إشعار التشغيل الصوتي
+      await AudioNotificationManager.showAudioNotification({
+        audioType: 'ruqyah',
+        title: RUQYAH_AUDIO[index].sheikh,
+        sheikh: 'الرقية الشرعية',
+        isPlaying: true,
+        currentIndex: index,
+        totalItems: RUQYAH_AUDIO.length
+      });
 
       setLoading(false);
       setViewMode('player');
     } catch (e) {
       setLoading(false);
+      audioProtectionManager.stopAllAudio();
+      await AudioNotificationManager.dismissAudioNotification();
       Alert.alert("تنبيه", "تأكد من اتصال الإنترنت وحاول مرة أخرى.");
     }
   }
@@ -52,8 +89,26 @@ export default function RuqyahScreen() {
   const togglePlayPause = async () => {
     if (status?.isPlaying) {
       await AudioManager.pause();
+      // تحديث الإشعار إلى حالة مؤقوف
+      await AudioNotificationManager.updateAudioNotification({
+        audioType: 'ruqyah',
+        title: RUQYAH_AUDIO[currentIndex]?.sheikh,
+        sheikh: 'الرقية الشرعية',
+        isPlaying: false,
+        currentIndex: currentIndex,
+        totalItems: RUQYAH_AUDIO.length
+      });
     } else {
       await AudioManager.resume();
+      // تحديث الإشعار إلى حالة تشغيل
+      await AudioNotificationManager.updateAudioNotification({
+        audioType: 'ruqyah',
+        title: RUQYAH_AUDIO[currentIndex]?.sheikh,
+        sheikh: 'الرقية الشرعية',
+        isPlaying: true,
+        currentIndex: currentIndex,
+        totalItems: RUQYAH_AUDIO.length
+      });
     }
   };
 

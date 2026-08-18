@@ -5,11 +5,12 @@ import axios from 'axios';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Dimensions, FlatList, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Dimensions, FlatList, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, ToastAndroid, TouchableOpacity, View } from 'react-native';
 
 // ✅ استدعاء عسكري المرور بالطريقة الصحيحة
 import { AudioManager } from '../audioManager';
+import { audioProtectionManager } from '../audioProtection';
 
 const { height } = Dimensions.get('window');
 
@@ -79,6 +80,9 @@ export default function SurahScreen() {
     return () => {
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
       if (autoScrollIntervalRef.current) clearInterval(autoScrollIntervalRef.current);
+      // تنظيف عند مغادرة الصفحة
+      audioProtectionManager.stopAllAudio();
+      AudioNotificationManager.dismissAudioNotification();
     };
   }, [id]);
 
@@ -97,6 +101,14 @@ export default function SurahScreen() {
       }
     }
     setSelectedSheikh(globalCurrentSheikh);
+
+    // إعداد مستمعي الإشعارات
+    const unsubscribe = AudioNotificationManager.setupAudioNotificationListeners({
+      onNext: goToNextSurah,
+      onPrevious: goToPreviousSurah,
+      onTogglePlayPause: togglePlayback,
+      onDismiss: () => AudioManager.stopAll()
+    });
 
     // تسجيل مقابض أزرار الإشعارات
     AudioManager.onNext = goToNextSurah;
@@ -259,14 +271,37 @@ export default function SurahScreen() {
 
   const playAudio = async (sheikh: any) => {
     try {
+      // التحقق من إمكانية التشغيل
+      if (!audioProtectionManager.canPlayAudio('quran')) {
+        Alert.alert('تنبيه', 'لا يمكن تشغيل صوتين في نفس الوقت');
+        return;
+      }
+
       setIsBuffering(true);
       const rawUrl = `${sheikh.server.replace('http://', 'https://')}${paddedId}.mp3`;
       const audioUrl = encodeURI(rawUrl.trim()); 
+      
+      // بدء التشغيل والحماية
+      audioProtectionManager.startPlaying('quran');
+      
       await AudioManager.play(audioUrl, onPlaybackStatusUpdate, surahData?.name, sheikh.name, currentSurahNumber, sheikh);
+      
+      // عرض إشعار التشغيل الصوتي
+      await AudioNotificationManager.showAudioNotification({
+        audioType: 'quran',
+        title: surahData?.name,
+        sheikh: sheikh.name,
+        isPlaying: true,
+        currentIndex: currentSurahNumber,
+        totalItems: TOTAL_SURAH_COUNT
+      });
+      
       setIsPlaying(true);
       startProgressUpdates();
     } catch (e: any) { 
         console.log("Play Error:", e);
+        audioProtectionManager.stopAllAudio();
+        await AudioNotificationManager.dismissAudioNotification();
         notify("الملف غير متوفر حالياً.");
         setIsPlaying(false); 
     } finally { setIsBuffering(false); }

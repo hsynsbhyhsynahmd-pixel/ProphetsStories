@@ -1,0 +1,86 @@
+{
+  "appName": {
+    "ar": "يقين الإيمان",
+    "en": "Yaqeen Al-Iman",
+    "slug": "yaqeen-iman"
+  },
+  "packageIdentifiers": {
+    "android": "com.yaqeen.iman",
+    "ios": "com.yaqeen.iman",
+    "scheme": "yaqeen"
+  },
+  "version": {
+    "current": "1.0.5",
+    "androidVersionCode": 5,
+    "iosVersionCode": "5"
+  },
+  "services": {
+    "eas": {
+      "projectId": "deec75ae-b647-46ce-853d-0ba3b3b720c9"
+    },
+    "firebase": {
+      "projectId": "hussein-academy"
+    },
+    "playStore": {
+      "packageName": "com.yaqeen.iman",
+      "status": "pending"
+    },
+    "appStore": {
+      "bundleId": "com.yaqeen.iman",
+      "status": "pending"
+    }
+  },
+  "description": "تطبيق إسلامي متكامل يوفر تلاوة القرآن الكريم بجودة عالية، مواقيت الصلاة الدقيقة، مكتبة شاملة من الأذكار والأدعية المأثورة، وأسانيد وشروحات علمية. يدعم البحث المتقدم والتلاوة بصوت القارئ المختار.",
+  "assets": {
+    "icon": "./assets/icon.png",
+    "splash": "./assets/splash.png",
+    "adaptiveIconBackground": "#0f172a",
+    "images": "./assets/images/",
+    "audio": "./assets/audio/"
+  },
+  "permissions": {
+    "android": [
+      "android.permission.WAKE_LOCK",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.VIBRATE",
+      "android.permission.ACCESS_NOTIFICATION_POLICY",
+      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.RECORD_AUDIO"
+    ]
+  },
+  "buildCommands": {
+    "development": "eas build --platform android --profile development",
+    "preview": "eas build --platform android --profile preview",
+    "production": "eas build --platform android --profile production",
+    "ios": "eas build --platform ios",
+    "web": "npx expo export --platform web",
+    "firebase": "firebase deploy --only hosting"
+  },
+  "releaseDate": "2026-07-30",
+  "features": [
+    "تلاوة القرآن الكريم",
+    "مواقيت الصلاة",
+    "الأذكار والأدعية",
+    "الأحاديث والسنة",
+    "الخطب الدينية",
+    "الرقية الشرعية",
+    "التسبيح والذكر",
+    "قصص الأنبياء",
+    "النصائح الإسلامية",
+    "الألعاب التعليمية",
+    "القبلة",
+    "البحث المتقدم"
+  ],
+  "notes": {
+    "audioFiles": "✅ جميع الملفات الصوتية محفوظة",
+    "images": "✅ جميع الصور محفوظة",
+    "ready": "✅ التطبيق جاهز للبناء والرفع الفوري"
+  }
+}

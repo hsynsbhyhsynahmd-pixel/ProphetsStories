@@ -6,11 +6,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdhanConfig, AdhanManager } from '../utils/AdhanManager';
 import { AudioManager } from './audioManager';
+import { AudioNotificationManager } from './audioNotificationManager';
+import { audioProtectionManager } from './audioProtection';
 import { NotificationManager } from './notificationManager';
 
 const { width } = Dimensions.get('window');
@@ -54,9 +57,16 @@ export default function SmartAdhanApp() {
 
   // 📊 شريط الإشعارات
   const [notificationBanner, setNotificationBanner] = useState<{type: string, message: string} | null>(null);
+  
+  // 🔔 مرجع لإلغاء مستمعي الإشعارات
+  const notificationListenerRef = useRef<any>(null);
+  const adhanNotificationListenerRef = useRef<any>(null);
 
   useEffect(() => {
     (async () => {
+      // 🔧 إعداد نمط الصوت
+      await AdhanManager.setupAudioMode();
+      
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('تنبيه', 'يجب السماح بالوصول للموقع لحساب مواقيت الصلاة بدقة.');
@@ -65,36 +75,53 @@ export default function SmartAdhanApp() {
       }
 
       try {
-        // طلب صلاحيات الإشعارات
+        // 🔔 طلب صلاحيات الإشعارات
+        await AdhanManager.requestNotificationPermissions();
         await NotificationManager.requestPermissions();
         await NotificationManager.createNotificationChannels();
 
         // ✅ إضافة Listener للإشعارات - تشغيل الأذان عند ظهور الإشعار
-        const notificationListener = Notifications.addNotificationReceivedListener(async (notification) => {
+        notificationListenerRef.current = Notifications.addNotificationReceivedListener(async (notification) => {
           const data = notification.request.content.data;
+          
           if (data?.type === 'adhan') {
-            // جلب الشيخ المحفوظ مباشرة من AsyncStorage عشان يكون محدث
+            // جلب الشيخ المحفوظ من AsyncStorage
             const savedSheikhId = await AsyncStorage.getItem('selected_sheikh_id') || '1';
             const sheikh = LOCAL_LIBRARY.find(s => s.id === savedSheikhId) || LOCAL_LIBRARY[0];
-            const savedVolume = parseFloat((await AsyncStorage.getItem('adhan_volume')) || '1');
             
             try {
-              await AudioManager.stopAll();
-              const { sound } = await Audio.Sound.createAsync(
-                sheikh.adhan,
-                { shouldPlay: true, volume: savedVolume }
-              );
-              AudioManager.globalSound = sound;
-            } catch (e) { console.log('خطأ في تشغيل الأذان من الإشعار:', e); }
-            
-            // تشغيل الإقامة بعد 15 دقيقة
-            setTimeout(async () => {
-              try {
-                const iqFile = sheikh.iqamah || DEFAULT_IQAMAH;
-                const { sound: iqSound } = await Audio.Sound.createAsync(iqFile, { shouldPlay: true, volume: savedVolume });
-                AudioManager.globalSound = iqSound;
-              } catch (e) {}
-            }, 15 * 60 * 1000);
+              // إيقاف أي صوت سابق
+              await AdhanManager.stopAdhan();
+              audioProtectionManager.stopAllAudio();
+              
+              // تشغيل الأذان
+              await AdhanManager.playAdhan(data.prayerName || 'الصلاة', savedSheikhId);
+              
+              // تحديث حالة التشغيل
+              setIsPlaying(true);
+              
+              // عرض إشعار التشغيل
+              await AudioNotificationManager.showAudioNotification({
+                audioType: 'audio',
+                title: `أذان ${data.prayerName}`,
+                sheikh: sheikh.sheikh,
+                isPlaying: true,
+                currentIndex: 0,
+                totalItems: 1,
+              });
+              
+              // تشغيل الإقامة بعد 15 دقيقة
+              setTimeout(async () => {
+                try {
+                  await AdhanManager.playIqamah(data.prayerName || 'الصلاة', savedSheikhId);
+                  setIsPlaying(false);
+                } catch (e) {
+                  console.log('خطأ في تشغيل الإقامة:', e);
+                }
+              }, 15 * 60 * 1000);
+            } catch (e) {
+              console.log('خطأ في تشغيل الأذان من الإشعار:', e);
+            }
           }
         });
 
@@ -136,10 +163,40 @@ export default function SmartAdhanApp() {
         const city = reverseCoords[0]?.city || reverseCoords[0]?.region || 'موقعك الحالي';
         setCityName(city);
 
-        // جدولة الأذان التلقائي
+        // 📅 جدولة الأذان التلقائي باستخدام AdhanManager
         const adhanSetting = await AsyncStorage.getItem('adhan_enabled');
         if (adhanSetting !== 'false') {
-          await NotificationManager.scheduleAdhanNotifications(prayersData, city);
+          // جدولة الأذان التلقائي مع AdhanManager
+          const adhanConfig: AdhanConfig = {
+            sheikhId: savedSheikhId || '1',
+            adhanTimes: {
+              Fajr: prayersData.Fajr,
+              Dhuhr: prayersData.Dhuhr,
+              Asr: prayersData.Asr,
+              Maghrib: prayersData.Maghrib,
+              Isha: prayersData.Isha,
+            },
+            iqamahDelayMinutes: 15,
+            isEnabled: true,
+            cityName: city,
+          };
+          
+          await AdhanManager.scheduleAdhan(adhanConfig);
+          
+          // إعداد مستمعي الإشعارات
+          adhanNotificationListenerRef.current = AudioNotificationManager.setupAudioNotificationListeners({
+            onNext: () => { console.log('زر التالي في الإشعار'); },
+            onPrevious: () => { console.log('زر السابق في الإشعار'); },
+            onTogglePlayPause: async () => {
+              if (isPlaying) {
+                await AdhanManager.stopAll();
+                setIsPlaying(false);
+              }
+            },
+            onDismiss: async () => {
+              await AudioNotificationManager.dismissAudioNotification();
+            },
+          });
         }
 
         // تفعيل تذكيرات الأذكار
@@ -148,7 +205,12 @@ export default function SmartAdhanApp() {
         }
 
         return () => {
-          notificationListener.remove();
+          if (notificationListenerRef.current) {
+            notificationListenerRef.current.remove();
+          }
+          if (adhanNotificationListenerRef.current) {
+            adhanNotificationListenerRef.current();
+          }
         };
       } catch (error) {
         console.log("Location error", error);
@@ -235,7 +297,7 @@ export default function SmartAdhanApp() {
               lastAdhanPlayed !== prayerKey) {
             
             setLastAdhanPlayed(prayerKey);
-            triggerAdhan();
+            triggerAdhan(p.name);
             NotificationManager.showAdhanNotification(p.name, cityName);
             
             // إشعار في الشريط
@@ -261,6 +323,15 @@ export default function SmartAdhanApp() {
     })();
   }, []);
 
+  // 🛑 تنظيف عند الخروج من الصفحة
+  useEffect(() => {
+    return () => {
+      audioProtectionManager.stopAllAudio();
+      AudioNotificationManager.dismissAudioNotification();
+      AdhanManager.stopAll();
+    };
+  }, []);
+
   const onPlaybackStatusUpdate = (status: any) => {
     if (status.isLoaded) {
       setIsPlaying(status.isPlaying);
@@ -268,8 +339,15 @@ export default function SmartAdhanApp() {
     }
   };
 
-  const triggerAdhan = async () => {
+  const triggerAdhan = async (prayerName: string = '') => {
     try {
+      // استخدام audioProtectionManager لمنع التضارب
+      if (!audioProtectionManager.canPlayAudio('prayer')) {
+        console.log('⚠️ لا يمكن تشغيل الصوت الآن');
+        return;
+      }
+
+      audioProtectionManager.startPlaying('prayer');
       await AudioManager.stopAll(); 
       const sheikh = LOCAL_LIBRARY.find(s => s.id === selectedSheikhId) || LOCAL_LIBRARY[0];
       const { sound: newSound } = await Audio.Sound.createAsync(
@@ -280,30 +358,72 @@ export default function SmartAdhanApp() {
       // 🔊 ضبط الصوت
       await newSound.setVolumeAsync(volume);
       AudioManager.globalSound = newSound;
-    } catch (e) { console.log(e); }
+    } catch (e) { 
+      console.log('خطأ في تشغيل الأذان:', e);
+      audioProtectionManager.stopAllAudio();
+    }
   };
 
-  const playManual = async (item: any, type: 'adhan' | 'iqamah') => {
+  // 🎤 تشغيل الأذان يدويّاً
+  const playAdhanManually = async (item: any) => {
     try {
-      await AudioManager.stopAll(); 
-      const file = type === 'adhan' ? item.adhan : (item.iqamah ? item.iqamah : DEFAULT_IQAMAH);
+      if (!audioProtectionManager.canPlayAudio('prayer')) {
+        Alert.alert('تنبيه', 'يوجد صوت قيد التشغيل حالياً. يرجى إيقافه أولاً.');
+        return;
+      }
+
+      audioProtectionManager.startPlaying('prayer');
+      await AudioManager.stopAll();
+      const { sound: newSound } = await Audio.Sound.createAsync(
+        item.adhan, 
+        { shouldPlay: true },
+        onPlaybackStatusUpdate
+      );
+      await newSound.setVolumeAsync(volume);
+      AudioManager.globalSound = newSound;
+      
+      // إشعار في الشريط
+      setNotificationBanner({ type: 'audio', message: `جاري تشغيل الأذان - ${item.sheikh}` });
+      setTimeout(() => setNotificationBanner(null), 4000);
+    } catch (e) { 
+      Alert.alert('خطأ', 'تعذر تشغيل الصوت. تأكد من اتصالك بالإنترنت.');
+      audioProtectionManager.stopAllAudio();
+    }
+  };
+
+  // 🚪 تشغيل الإقامة يدويّاً
+  const playIqamahManually = async (item: any) => {
+    try {
+      if (!audioProtectionManager.canPlayAudio('prayer')) {
+        Alert.alert('تنبيه', 'يوجد صوت قيد التشغيل حالياً. يرجى إيقافه أولاً.');
+        return;
+      }
+
+      audioProtectionManager.startPlaying('prayer');
+      await AudioManager.stopAll();
+      const file = item.iqamah ? item.iqamah : DEFAULT_IQAMAH;
       const { sound: newSound } = await Audio.Sound.createAsync(
         file, 
         { shouldPlay: true },
         onPlaybackStatusUpdate
       );
-      // 🔊 ضبط الصوت
       await newSound.setVolumeAsync(volume);
       AudioManager.globalSound = newSound;
       
       // إشعار في الشريط
-      setNotificationBanner({ type: 'audio', message: `جاري تشغيل ${type === 'adhan' ? 'الأذان' : 'الإقامة'} - ${item.sheikh}` });
+      setNotificationBanner({ type: 'audio', message: `جاري تشغيل الإقامة - ${item.sheikh}` });
       setTimeout(() => setNotificationBanner(null), 4000);
-    } catch (e) { Alert.alert('خطأ', 'تعذر تشغيل الصوت. تأكد من اتصالك بالإنترنت.'); }
+    } catch (e) { 
+      Alert.alert('خطأ', 'تعذر تشغيل الصوت. تأكد من اتصالك بالإنترنت.');
+      audioProtectionManager.stopAllAudio();
+    }
   };
 
   const stopAudio = async () => {
     await AudioManager.stopAll();
+    await AdhanManager.stopAll();
+    await AudioNotificationManager.dismissAudioNotification();
+    audioProtectionManager.stopAllAudio();
     setIsPlaying(false);
   };
 
@@ -313,10 +433,27 @@ export default function SmartAdhanApp() {
     await AsyncStorage.setItem('adhan_enabled', newValue ? 'true' : 'false');
     
     if (newValue && prayers) {
-      await NotificationManager.scheduleAdhanNotifications(prayers, cityName);
+      // جدولة الأذان الجديد
+      const savedSheikhId = await AsyncStorage.getItem('selected_sheikh_id') || '1';
+      const adhanConfig: AdhanConfig = {
+        sheikhId: savedSheikhId,
+        adhanTimes: {
+          Fajr: prayers.Fajr,
+          Dhuhr: prayers.Dhuhr,
+          Asr: prayers.Asr,
+          Maghrib: prayers.Maghrib,
+          Isha: prayers.Isha,
+        },
+        iqamahDelayMinutes: 15,
+        isEnabled: true,
+        cityName: cityName,
+      };
+      
+      await AdhanManager.scheduleAdhan(adhanConfig);
       setNotificationBanner({ type: 'success', message: '✅ تم تفعيل الأذان التلقائي' });
     } else {
       await Notifications.cancelAllScheduledNotificationsAsync();
+      await AdhanManager.stopAll();
       setNotificationBanner({ type: 'info', message: '⏸️ تم تعطيل الأذان التلقائي' });
     }
     setTimeout(() => setNotificationBanner(null), 4000);
@@ -498,12 +635,12 @@ export default function SmartAdhanApp() {
                   <Text style={styles.desc}>{item.name}</Text>
                 </View>
                 <View style={styles.actions}>
-                  <TouchableOpacity style={styles.btnPlay} onPress={() => playManual(item, 'adhan')}>
+                  <TouchableOpacity style={styles.btnPlay} onPress={() => playAdhanManually(item)}>
                     <Ionicons name="play" size={16} color="#FFF" />
                     <Text style={styles.btnText}>أذان</Text>
                   </TouchableOpacity>
                   {item.iqamah && (
-                    <TouchableOpacity style={styles.btnIqamah} onPress={() => playManual(item, 'iqamah')}>
+                    <TouchableOpacity style={styles.btnIqamah} onPress={() => playIqamahManually(item)}>
                       <MaterialCommunityIcons name="clock-check" size={16} color="#FFF" />
                       <Text style={styles.btnText}>إقامة</Text>
                     </TouchableOpacity>

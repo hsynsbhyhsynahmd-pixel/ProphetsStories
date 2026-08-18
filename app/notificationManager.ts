@@ -2,8 +2,14 @@
 // Compatible with Expo 52 + React 19
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+
+let Notifications: any = null;
+try {
+  Notifications = require('expo-notifications');
+} catch (e) {
+  console.warn('⚠️ expo-notifications غير متوفر');
+}
 
 // نوع بيانات أوقات الصلاة
 interface PrayerTimes {
@@ -38,6 +44,17 @@ export class NotificationManager {
     cityName: 'القاهرة',
   };
 
+  /**
+   * التحقق من توفر Notifications
+   */
+  private static isNotificationsAvailable(): boolean {
+    if (!Notifications) {
+      console.warn('⚠️ expo-notifications غير متوفر');
+      return false;
+    }
+    return true;
+  }
+
   // ============================================
   // الإعداد والتهيئة
   // ============================================
@@ -46,6 +63,8 @@ export class NotificationManager {
    * تكوين كيفية التعامل مع الإشعارات الواردة
    */
   static setNotificationHandler() {
+    if (!this.isNotificationsAvailable()) return;
+    
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
         shouldShowAlert: true,
@@ -59,6 +78,7 @@ export class NotificationManager {
    * طلب صلاحيات الإشعارات من المستخدم
    */
   static async requestPermissions(): Promise<boolean> {
+    if (!this.isNotificationsAvailable()) return false;
     if (this.isInitialized) return true;
 
     try {
@@ -87,6 +107,7 @@ export class NotificationManager {
    * إنشاء قنوات الإشعارات للأندرويد
    */
   static async createNotificationChannels(): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
     if (Platform.OS === 'android') {
       // قناة تشغيل القرآن
       await Notifications.setNotificationChannelAsync('quran-player', {
@@ -136,6 +157,8 @@ export class NotificationManager {
     sheikhName: string,
     isPlaying: boolean = true
   ): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       await this.requestPermissions();
       await this.createNotificationChannels();
@@ -196,6 +219,8 @@ export class NotificationManager {
     sheikhName: string,
     isPlaying: boolean
   ): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       // مسح الإشعار القديم أولاً
       await this.dismissQuranPlayerNotification();
@@ -212,6 +237,8 @@ export class NotificationManager {
    * ✅ حذف نهائي عند إيقاف التطبيق
    */
   static async dismissQuranPlayerNotification(): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       const presented = await Notifications.getPresentedNotificationsAsync();
       const existing = presented.filter(n => n.request.content.data?.type === 'quran-player');
@@ -230,6 +257,7 @@ export class NotificationManager {
    * إنشاء فئة التفاعل لأزرار الإشعار
    */
   static async registerNotificationCategories(): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
     if (Platform.OS === 'android') {
       // فئة مشغل القرآن مع أزرار التحكم
       await Notifications.setNotificationCategoryAsync('QURAN_PLAYER', [
@@ -263,6 +291,8 @@ export class NotificationManager {
    * ✅ تصحيح منطق أزرار Play/Pause
    */
   static setupNotificationListeners(callback?: (action: string) => void): void {
+    if (!this.isNotificationsAvailable()) return;
+
     Notifications.addNotificationResponseReceivedListener(response => {
       const actionIdentifier = response.actionIdentifier;
       const data = response.notification.request.content.data;
@@ -326,6 +356,8 @@ export class NotificationManager {
     prayerTimes: PrayerTimes,
     cityName: string
   ): Promise<boolean> {
+    if (!this.isNotificationsAvailable()) return false;
+
     try {
       await this.requestPermissions();
       await this.createNotificationChannels();
@@ -393,6 +425,8 @@ export class NotificationManager {
    * إشعار فوري للأذان
    */
   static async showAdhanNotification(prayerName: string, cityName: string): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       await this.requestPermissions();
 
@@ -434,6 +468,8 @@ export class NotificationManager {
     prayerTimes: PrayerTimes,
     cityName: string
   ): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       const prayers = [
         { name: 'الفجر', time: prayerTimes.Fajr },
@@ -483,6 +519,8 @@ export class NotificationManager {
    * إشعار فوري للإقامة
    */
   static async showIqamahNotification(prayerName: string, cityName: string): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       await this.requestPermissions();
 
@@ -514,6 +552,8 @@ export class NotificationManager {
   static startPrayerReminders(
     intervalMinutes: number = this.settings.reminderIntervalMinutes
   ): void {
+    if (!this.isNotificationsAvailable()) return;
+
     if (this.reminderIntervalId) {
       clearInterval(this.reminderIntervalId);
     }
@@ -543,6 +583,8 @@ export class NotificationManager {
    * إرسال تذكير صلي
    */
   static async sendPrayerReminder(): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       const prayers = [
         { name: 'الفجر', emoji: '🌅' },
@@ -638,6 +680,8 @@ export class NotificationManager {
    * إلغاء جميع الإشعارات المجدولة
    */
   static async cancelAllScheduledNotifications(): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
       this.scheduledNotificationIds = [];
@@ -651,6 +695,8 @@ export class NotificationManager {
    * إلغاء إشعار محدد
    */
   static async cancelNotification(notificationId: string): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     try {
       await Notifications.cancelScheduledNotificationAsync(notificationId);
       this.scheduledNotificationIds = this.scheduledNotificationIds.filter(
@@ -665,6 +711,8 @@ export class NotificationManager {
    * الحصول على الإشعارات المعروضة حالياً
    */
   static async getPresentedNotifications(): Promise<Notifications.Notification[]> {
+    if (!this.isNotificationsAvailable()) return [];
+
     try {
       const presented = await Notifications.getPresentedNotificationsAsync();
       return presented.map(p => p.request.content);
@@ -696,6 +744,8 @@ export class NotificationManager {
    * تهيئة كاملة للمشغل
    */
   static async initialize(): Promise<void> {
+    if (!this.isNotificationsAvailable()) return;
+
     await this.requestPermissions();
     await this.createNotificationChannels();
     await this.registerNotificationCategories();
